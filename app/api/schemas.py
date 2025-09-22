@@ -1,0 +1,208 @@
+"""Pydantic v2 API schemas and OpenAPI examples for NER service."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from enum import Enum
+from typing import List, Optional, Literal
+
+from pydantic import BaseModel, Field, ConfigDict, field_validator
+
+from app.core.settings import get_settings
+
+# Lightweight reference to runtime-configured limits (read at validation time)
+# Avoid importing heavy ML runtime modules here.
+def _get_max_input_len() -> int:
+    try:
+        return get_settings().MAX_INPUT_LEN
+    except Exception:
+        # Fallback for tests/import-time when settings may not be fully configured
+        return 4096
+
+
+class EntityType(str, Enum):
+    TYPE = "TYPE"
+    BRAND = "BRAND"
+    VOLUME = "VOLUME"
+    PERCENT = "PERCENT"
+
+
+class PredictRequest(BaseModel):
+    """
+    Request for public prediction endpoint.
+    - input: user-provided string (trimmed). Validation against MAX_INPUT_LEN is done at validation time
+      to avoid tying class definition to runtime settings.
+    """
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {"input": "Диван кожаный 2-местный 180см бренд X 10% скидка 0.5л"}
+        }
+    )
+
+    input: str = Field(..., description="Input string to analyze")
+
+    @field_validator("input", mode="before")
+    @classmethod
+    def _strip_input(cls, v):
+        if isinstance(v, str):
+            return v.strip()
+        return v
+
+    @field_validator("input")
+    @classmethod
+    def _validate_length(cls, v: str):
+        max_len = _get_max_input_len()
+        if len(v) > max_len:
+            raise ValueError(f"input length must be <= {max_len}")
+        return v
+
+
+class Span(BaseModel):
+    """
+    Single entity span with character indices (end_index is exclusive).
+    """
+    model_config = ConfigDict(
+        json_schema_extra={"example": {"start_index": 0, "end_index": 5, "entity": "BRAND"}}
+    )
+
+    start_index: int = Field(..., ge=0, description="Inclusive start index (characters)")
+    end_index: int = Field(..., gt=0, description="Exclusive end index (characters)")
+    entity: EntityType = Field(..., description="Entity kind")
+
+    @field_validator("end_index")
+    @classmethod
+    def _check_indices(cls, v, info):
+        # Ensure end_index > start_index handled in instance-level validator if needed.
+        return v
+
+
+class HealthResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "status": "ok",
+                "model_id": "model-abc-123",
+                "backend": "onnx",
+                "uptime_s": 1234.5,
+            }
+        }
+    )
+
+    status: Literal["ok", "degraded"]
+    model_id: Optional[str] = None
+    backend: Optional[Literal["onnx", "hf"]] = None
+    uptime_s: float = Field(..., ge=0.0)
+
+
+class AdminLoginRequest(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"example": {"api_key": "REDACTED_API_KEY"}})
+    api_key: str = Field(..., description="Admin API key")
+
+
+class AdminMeResponse(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"example": {"role": "admin"}})
+    role: Literal["admin"] = Field("admin")
+
+
+class ModelItem(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "id": "model-abc",
+                "backend": "onnx",
+                "size": 12345678,
+                "checksum": "sha256:deadbeef",
+                "is_active": False,
+                "uploaded_at": "2025-01-01T12:00:00Z",
+                "notes": "Initial upload",
+            }
+        }
+    )
+
+    id: str
+    backend: Literal["onnx", "hf"]
+    size: int
+    checksum: str
+    is_active: bool
+    uploaded_at: datetime
+    notes: Optional[str] = None
+
+
+class ActivateRequest(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"example": {"model_id": "model-abc"}})
+    model_id: str
+
+
+class ActivateAccepted(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"example": {"accepted": True, "state": "warming"}})
+    accepted: bool
+    state: Literal["warming"]
+
+
+class ModelStatus(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {"state": "ready", "errors": [], "activated_at": "2025-01-01T12:00:00Z"}
+        }
+    )
+    state: Literal["ready", "warming", "failed"]
+    errors: List[str] = Field(default_factory=list)
+    activated_at: Optional[datetime] = None
+
+
+class TestPredictRequest(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"example": {"input": "молоко 1л", "debug": True}})
+    input: str
+    debug: Optional[bool] = Field(False, description="If true, return extended telemetry")
+
+
+class TestPredictResponse(BaseModel):
+    """
+    Test predict response: spans + telemetry.
+    """
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "spans": [{"start_index": 0, "end_index": 6, "entity": "TYPE"}],
+                "latency_ms": 12.3,
+                "model_id": "model-abc",
+                "backend": "onnx",
+            }
+        }
+    )
+
+    spans: List[Span]
+    latency_ms: float = Field(..., ge=0.0)
+    model_id: Optional[str] = None
+    backend: Optional[Literal["onnx", "hf"]] = None
+
+
+class ErrorInfo(BaseModel):
+    code: str
+    message: str
+
+    model_config = ConfigDict(json_schema_extra={"example": {"code": "invalid_input", "message": "input too long"}})
+
+
+class ErrorEnvelope(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"example": {"error": {"code": "err", "message": "msg"}}})
+    error: ErrorInfo
+
+
+# Export names
+__all__ = [
+    "PredictRequest",
+    "Span",
+    "HealthResponse",
+    "AdminLoginRequest",
+    "AdminMeResponse",
+    "ModelItem",
+    "ActivateRequest",
+    "ActivateAccepted",
+    "ModelStatus",
+    "TestPredictRequest",
+    "TestPredictResponse",
+    "ErrorEnvelope",
+    "EntityType",
+]
