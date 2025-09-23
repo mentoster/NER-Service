@@ -12,6 +12,8 @@ function getByPath(obj, path) {
 
 function combineUrl(base, path) {
   if (!base) return path;
+  // Return path as-is if it's already an absolute URL
+  if (/^https?:\/\//i.test(path)) return path;
   const sanitizedBase = base.replace(/\/?$/, '/');
   const sanitizedPath = path.replace(/^\//, '');
   return sanitizedBase + sanitizedPath;
@@ -28,7 +30,21 @@ function applyBindings(root, config) {
   root.querySelectorAll('[data-config-html]').forEach((el) => {
     const value = getByPath(config, el.dataset.configHtml);
     if (value !== undefined) {
-      el.innerHTML = value;
+      // Safely insert potentially-HTML content.
+      // Only allow HTML when a trusted sanitizer (DOMPurify) is available.
+      // Otherwise, fall back to textContent to avoid XSS.
+      const safeValue = value === null || value === undefined ? '' : String(value);
+      if (typeof window !== 'undefined' && window.DOMPurify) {
+        try {
+          el.innerHTML = window.DOMPurify.sanitize(safeValue);
+        } catch (e) {
+          // If sanitizer fails for any reason, fall back to textContent.
+          el.textContent = safeValue;
+        }
+      } else {
+        // No sanitizer available — treat value as plain text.
+        el.textContent = safeValue;
+      }
     }
   });
 
