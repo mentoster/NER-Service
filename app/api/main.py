@@ -279,7 +279,4 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 # The provided run command in README uses `create_app` as a factory; exposing
 # `app` as well improves interoperability.
 try:
-    app = create_app()
-except Exception:
-    # If settings validation fails at import time, bubble up a clear message.
-    raise
+app = create_app()
