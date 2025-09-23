@@ -452,7 +452,7 @@ def delete_model(
                     pass
                 deleted.append(p)
             # Also remove corresponding archive if present
-            arch = os.path.join(base, "archives", f"{model_id}-{os.path.basename(p)}.zip")
+            arch = os.path.join(str(base_path), "archives", f"{model_id}-{os.path.basename(p)}.zip")
             if os.path.exists(arch):
                 try:
                     os.remove(arch)
