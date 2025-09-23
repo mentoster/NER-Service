@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Загрузка моделей</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 0; background: #f4f7fb; color: #102a43; }
+    header { background: #0b7285; color: #fff; padding: 1.8rem 3rem; }
+    header h1 { margin: 0 0 0.4rem 0; }
+    header nav ul { list-style: none; padding: 0; margin: 0.8rem 0 0; display: flex; gap: 1rem; flex-wrap: wrap; }
+    header nav a { color: #d9f7ff; text-decoration: none; font-weight: 600; }
+    header nav a:hover { text-decoration: underline; }
+    main { padding: 2.5rem 3rem; max-width: 1100px; margin: 0 auto; }
+    section { background: #fff; border-radius: 10px; padding: 1.8rem; margin-bottom: 1.8rem; box-shadow: 0 18px 40px rgba(15, 23, 42, 0.08); }
+    h2 { color: #0b7285; margin-top: 0; }
+    code { background: #e6f1ff; padding: 0.15rem 0.35rem; border-radius: 4px; color: #084c7f; }
+    pre { background: #0f172a; color: #f8fbff; padding: 1rem; border-radius: 8px; overflow: auto; font-size: 0.95rem; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+    th, td { border: 1px solid #d0d7de; padding: 0.65rem; text-align: left; }
+    th { background: #f1f5f9; }
+    .callout { border-left: 4px solid #0b7285; background: #e6f7fa; padding: 0.9rem 1.2rem; border-radius: 6px; margin-top: 1rem; }
+    .config-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+    label { display: block; font-weight: 600; margin-bottom: 0.35rem; }
+    input[type="url"], input[type="text"], input[type="file"], textarea { width: 100%; padding: 0.55rem 0.65rem; border-radius: 6px; border: 1px solid #cbd5e1; box-sizing: border-box; }
+    textarea { resize: vertical; min-height: 110px; }
+    button { padding: 0.65rem 1.1rem; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; background: #0b7285; color: #fff; }
+    button:hover { background: #095b6a; }
+    form { display: grid; gap: 1rem; }
+    .actions-row { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+    .config-error { background: #ffe0e0; color: #9e1b32; padding: 1rem 1.2rem; margin: 1rem 3rem; border-radius: 8px; border: 1px solid #f5a3a3; }
+    .inline-note { font-size: 0.9rem; color: #64748b; }
+    .error-output { color: #ffccd5; }
+    pre code { background: transparent; color: inherit; padding: 0; display: block; white-space: pre; }
+  </style>
+  <script defer src="app.js"></script>
+</head>
+<body data-page="model-upload">
+  <div class="config-error" data-role="config-error" hidden></div>
+  <header>
+    <h1>Гид по загрузке моделей</h1>
+    <p>Подготовьте бандл, загрузите его через админ-API и активируйте без остановки сервиса.</p>
+    <nav>
+      <ul>
+        <li><a href="index.html">Центр документации</a></li>
+        <li><a href="backend-engineering-guide.html">Бекенд</a></li>
+        <li><a href="api-testing-playbook.html">Тестирование API</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main>
+    <section>
+      <h2>1. Настройка соединения</h2>
+      <p>Значения по умолчанию подгружаются из <code>data.json</code>. При необходимости замените их на адрес целевого окружения и действующий ключ.</p>
+      <div class="config-grid">
+        <div>
+          <label for="upload-base-url">Базовый URL сервиса</label>
+          <input id="upload-base-url" type="url" data-config-value="apiBaseUrl" placeholder="http://localhost:8080">
+        </div>
+        <div>
+          <label for="upload-api-key">Административный API-ключ</label>
+          <input id="upload-api-key" type="text" data-config-value="adminApiKey" autocomplete="off">
+          <p class="inline-note">Ключ будет добавлен в заголовок <code>X-API-Key</code>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Требования к бандлам</h2>
+      <p>Сервис ожидает ZIP-архив со следующей структурой:</p>
+      <pre><code>model-bundle.zip
+├── manifest.json       # метаданные модели и runtime
+├── labels.json         # массив меток (совпадает с порядком logits)
+├── tokenizer/          # файлы токенизатора
+└── onnx/ или hf/       # директория выбранного backend</code></pre>
+      <table>
+        <thead>
+          <tr><th>Файл / каталог</th><th>Назначение</th><th>Комментарий</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>manifest.json</code></td><td>Идентификатор (<code>model_id</code>), backend, версия, заметки.</td><td>Используется для именования артефактов и отображения в админ-API.</td></tr>
+          <tr><td><code>labels.json</code></td><td>Список меток (например, O, TYPE, BRAND, VOLUME, PERCENT).</td><td>Порядок должен совпадать с выходом классификатора.</td></tr>
+          <tr><td><code>tokenizer/</code></td><td>Конфигурация и словарь токенизатора.</td><td>Обязателен для обоих runtime.</td></tr>
+          <tr><td><code>onnx/</code></td><td>ONNX-модель и конфиги.</td><td>Используйте при backend = <code>onnx</code>.</td></tr>
+          <tr><td><code>hf/</code></td><td>Каталог HuggingFace (<code>pytorch_model.bin</code>, конфигурации).</td><td>Используйте при backend = <code>hf</code>.</td></tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <strong>Важно:</strong> загрузчик автоматически проверяет размер (<code>MAX_UPLOAD_MB</code>), чистоту путей (без <code>../</code>) и вычисляет SHA-256. Ошибки валидации возвращаются в HTTP-ответе.
+      </div>
+    </section>
+
+    <section>
+      <h2>3. Интерфейс загрузки</h2>
+      <p>Выберите ZIP-файл и при необходимости добавьте заметку. Результат запроса появится в блоке ниже.</p>
+      <form id="upload-form">
+        <div>
+          <label for="upload-file">Файл модели (ZIP)</label>
+          <input id="upload-file" type="file" accept=".zip">
+        </div>
+        <div>
+          <label for="upload-notes">Заметка к модели</label>
+          <input id="upload-notes" type="text" placeholder="Например: Retail NER v2.1, январь 2025">
+        </div>
+        <button type="submit">Загрузить модель</button>
+      </form>
+      <pre id="upload-output">Готово к загрузке.</pre>
+    </section>
+
+    <section>
+      <h2>4. Управление версиями</h2>
+      <p>Используйте быстрые действия для просмотра списка моделей, активации и проверки статуса.</p>
+      <form id="admin-actions-form">
+        <div class="config-grid">
+          <div>
+            <label for="admin-model-id">Идентификатор модели</label>
+            <input id="admin-model-id" type="text" placeholder="ner-retail-v2">
+          </div>
+        </div>
+        <div class="actions-row">
+          <button data-action="list">Список моделей</button>
+          <button data-action="activate">Активировать</button>
+          <button data-action="status">Статус</button>
+        </div>
+      </form>
+      <pre id="admin-actions-output">Ответы админ-API появятся здесь.</pre>
+      <div class="callout">
+        <strong>Подсказка:</strong> после успешной активации эндпойнт <code data-config="endpoints.health">/health</code> должен вернуть состояние <code>ready</code>, а метрика <code>active_model_info</code> обновится на текущую версию.
+      </div>
+    </section>
+
+    <section>
+      <h2>5. Чек-лист отладки</h2>
+      <ul>
+        <li><strong>HTTP 400:</strong> перепроверьте структуру архива и размер файла.</li>
+        <li><strong>Статус «warming» не сменяется:</strong> загляните в логи для исключений <code>InferenceTimeout</code> и убедитесь, что установлены все ML-зависимости.</li>
+        <li><strong>Нет сущностей VOLUME/PERCENT:</strong> включите regex-фолбэк либо расширьте обучающую выборку.</li>
+        <li>Перед деплоем прогоните <code>pytest tests/test_model_lifecycle.py</code> в окружении разработчика.</li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

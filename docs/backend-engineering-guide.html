@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Руководство для бекенда</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 0; background: #eef2f9; color: #101935; }
+    header { background: #1f75cb; color: #fff; padding: 1.8rem 3rem; }
+    header h1 { margin: 0 0 0.4rem; }
+    header nav ul { list-style: none; padding: 0; margin: 0.8rem 0 0; display: flex; gap: 1rem; flex-wrap: wrap; }
+    header nav a { color: #dbeafe; text-decoration: none; font-weight: 600; }
+    header nav a:hover { text-decoration: underline; }
+    main { padding: 2.5rem 3rem; max-width: 1100px; margin: 0 auto; }
+    section { background: #fff; border-radius: 10px; padding: 1.8rem; margin-bottom: 1.8rem; box-shadow: 0 18px 36px rgba(30, 64, 98, 0.08); }
+    h2 { color: #1f75cb; margin-top: 0; }
+    pre { background: #0f172a; color: #f8fbff; padding: 1rem; border-radius: 8px; overflow: auto; font-size: 0.95rem; }
+    code { background: #e6f1ff; padding: 0.15rem 0.35rem; border-radius: 4px; color: #0a3d73; }
+    ul li { margin-bottom: 0.45rem; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+    th, td { border: 1px solid #d0d7de; padding: 0.65rem; text-align: left; }
+    th { background: #eef5ff; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.2rem; }
+    .card { background: #f5f9ff; border: 1px solid #d7e6ff; border-radius: 8px; padding: 1rem 1.2rem; }
+    .config-error { background: #ffe0e0; color: #9e1b32; padding: 1rem 1.2rem; margin: 1rem 3rem; border-radius: 8px; border: 1px solid #f5a3a3; }
+    .config-panel { display: flex; flex-wrap: wrap; gap: 0.85rem; align-items: center; margin-top: 1rem; }
+    .config-panel input { padding: 0.5rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px; min-width: 260px; }
+    .config-panel button { padding: 0.6rem 1rem; border: none; border-radius: 6px; background: #1f75cb; color: #fff; font-weight: 600; cursor: pointer; }
+    .config-panel button:hover { background: #195fa4; }
+    .error-output { color: #ffccd5; }
+    pre code { background: transparent; color: inherit; padding: 0; display: block; white-space: pre; }
+  </style>
+  <script defer src="app.js"></script>
+</head>
+<body data-page="backend-guide">
+  <div class="config-error" data-role="config-error" hidden></div>
+  <header>
+    <h1>Руководство для бекенд-инженеров</h1>
+    <p>Структура проекта, рабочий процесс и инструменты сопровождения сервиса NER.</p>
+    <nav>
+      <ul>
+        <li><a href="index.html">Центр документации</a></li>
+        <li><a href="model-upload-guide.html">Загрузка моделей</a></li>
+        <li><a href="api-testing-playbook.html">Тестирование API</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main>
+    <section>
+      <h2>1. Архитектурный обзор</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>Технологии</h3>
+          <ul>
+            <li>FastAPI + Uvicorn (factory-паттерн)</li>
+            <li>Pydantic v2 для схем и настроек</li>
+            <li>ONNX Runtime и HuggingFace Transformers</li>
+            <li>Prometheus client + структурированные JSON-логи</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Слои</h3>
+          <ul>
+            <li><code>app/api</code> — маршруты, зависимости, авторизация</li>
+            <li><code>app/core</code> — настройки, логирование, метрики, здоровье</li>
+            <li><code>app/model</code> — менеджер runtime, загрузчик, постобработка</li>
+            <li><code>app/services</code> — бизнес-сервисы (CSV, задания)</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Структура репозитория</h2>
+      <pre><code>app/
+├── api/            # FastAPI, схемы, авторизация
+├── core/           # Настройки, логирование, метрики, здоровье
+├── model/          # Runtime, загрузчик, постобработка
+└── services/       # Доп. сервисы
+
+tests/              # pytest + pytest-asyncio
+pyproject.toml      # зависимости и метаданные</code></pre>
+      <p>Соблюдайте разделение ответственностей: тяжёлые ML-зависимости не импортируются в <code>app/core</code>, а обработчики делегируют работу слою моделей.</p>
+    </section>
+
+    <section>
+      <h2>3. Локальная разработка</h2>
+      <pre><code>python -m venv .venv
+source .venv/bin/activate
+python -m pip install -U pip
+python -m pip install -e .[dev]
+cp .env.example .env
+uvicorn app.api.main:create_app --reload --port 8080</code></pre>
+      <p>Схемы конфигурации описаны в <code>app/core/settings.py</code>; для тестов используйте monkeypatch <code>get_settings</code>.</p>
+    </section>
+
+    <section>
+      <h2>4. Настройки</h2>
+      <table>
+        <thead>
+          <tr><th>Переменная</th><th>Значение по умолчанию</th><th>Назначение</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>MODEL_STORAGE_PATH</code></td><td><code>./models</code></td><td>Каталог архива и извлечённых моделей.</td></tr>
+          <tr><td><code>ADMIN_API_KEY</code></td><td><code>admin123</code></td><td>Авторизация для <code>/api/admin/*</code>.</td></tr>
+          <tr><td><code>MAX_UPLOAD_MB</code></td><td><code>200</code></td><td>Лимит размера ZIP при загрузке.</td></tr>
+          <tr><td><code>ENABLE_OPENAPI_UI</code></td><td><code>true</code></td><td>Включение Swagger UI.</td></tr>
+          <tr><td><code>WORKERS</code></td><td><code>1</code></td><td>Количество процессов при прод-стартe.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>5. Проверка доступности сервиса</h2>
+      <p>Запустите стандартные проверки прямо со страницы: <code>/health</code> вернёт JSON, <code>/metrics</code> — первые строки экспонируемых метрик.</p>
+      <div class="config-panel">
+        <label for="backend-base-url">Базовый URL:</label>
+        <input id="backend-base-url" type="url" data-config-value="apiBaseUrl" placeholder="http://localhost:8080">
+        <button id="backend-health-btn">Проверить /health</button>
+        <button id="backend-metrics-btn">Посмотреть /metrics</button>
+      </div>
+      <pre id="backend-output">Ответы появятся здесь.</pre>
+    </section>
+
+    <section>
+      <h2>6. Runtime и загрузчик</h2>
+      <ul>
+        <li><code>runtime_manager.py</code> хранит активный runtime и запускает прогрев в фоне.</li>
+        <li><code>runtime.py</code> содержит интерфейс <code>BaseRuntime</code> и реализации ONNX/HF/тестовой заглушки.</li>
+        <li><code>loader.py</code> отвечает за валидацию, безопасную распаковку и управление ссылкой <code>current/</code>.</li>
+        <li><code>postprocess.py</code> агрегирует токены в сущности, применяет приоритеты и regex-фолбэк.</li>
+      </ul>
+      <div class="grid">
+        <div class="card">
+          <strong>Полезный хук</strong>
+          <p>Для тестов используйте <code>set_runtime_factory()</code>, чтобы не поднимать реальные модели.</p>
+        </div>
+        <div class="card">
+          <strong>Observability</strong>
+          <p>Метрики: <code>http_requests_total</code>, <code>predict_latency_ms</code>, <code>active_model_info</code>. Логи — JSON c <code>request_id</code>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>7. Тестирование</h2>
+      <pre><code>pytest                           # полный прогон
+pytest tests/test_public_api.py  # проверка публичных ручек
+pytest tests/test_admin_api.py   # админ-функционал
+pytest tests/test_model_lifecycle.py  # загрузка → активация → предсказание</code></pre>
+      <p>При работе с загрузчиком используйте временные каталоги и очищайте <code>validation.json</code>, сохраняемый при ошибках.</p>
+    </section>
+
+    <section>
+      <h2>8. Деплой</h2>
+      <pre><code>docker build -t hackathon-ner:latest .
+docker run -d -p 8080:8080 \
+  -v $(pwd)/models:/app/models \
+  -e MODEL_STORAGE_PATH=/app/models \
+  -e ADMIN_API_KEY=secure-key \
+  hackathon-ner:latest</code></pre>
+      <p>В прод-режиме выключайте Swagger UI (<code>ENABLE_OPENAPI_UI=false</code>) и настраивайте health-пробы на <code>/health</code> и <code>/health/liveness</code>.</p>
+    </section>
+  </main>
+</body>
+</html>

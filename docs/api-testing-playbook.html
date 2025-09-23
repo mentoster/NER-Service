@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Плейбук тестирования API</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 0; background: #f5fbf9; color: #103347; }
+    header { background: #127570; color: #fff; padding: 1.8rem 3rem; }
+    header h1 { margin: 0 0 0.4rem; }
+    header nav ul { list-style: none; padding: 0; margin: 0.8rem 0 0; display: flex; gap: 1rem; flex-wrap: wrap; }
+    header nav a { color: #d9fffb; text-decoration: none; font-weight: 600; }
+    header nav a:hover { text-decoration: underline; }
+    main { padding: 2.5rem 3rem; max-width: 1100px; margin: 0 auto; }
+    section { background: #fff; border-radius: 10px; padding: 1.8rem; margin-bottom: 1.8rem; box-shadow: 0 18px 36px rgba(6, 53, 47, 0.1); }
+    h2 { color: #127570; margin-top: 0; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+    th, td { border: 1px solid #d0d7de; padding: 0.65rem; text-align: left; }
+    th { background: #e3f6f4; }
+    code { background: #e6f1ff; padding: 0.15rem 0.35rem; border-radius: 4px; color: #0a3d73; }
+    pre { background: #0f172a; color: #f8fbff; padding: 1rem; border-radius: 8px; overflow: auto; font-size: 0.95rem; }
+    label { font-weight: 600; display: block; margin-bottom: 0.35rem; }
+    input[type="url"], input[type="text"], textarea { width: 100%; padding: 0.55rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; }
+    textarea { resize: vertical; min-height: 110px; }
+    button { padding: 0.65rem 1.1rem; border: none; border-radius: 6px; background: #127570; color: #fff; font-weight: 600; cursor: pointer; }
+    button:hover { background: #0f5d59; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; }
+    .button-row { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 1rem; }
+    .config-error { background: #ffe0e0; color: #9e1b32; padding: 1rem 1.2rem; margin: 1rem 3rem; border-radius: 8px; border: 1px solid #f5a3a3; }
+    .badge { display: inline-block; padding: 0.2rem 0.5rem; background: #127570; color: #fff; border-radius: 4px; font-size: 0.8rem; font-weight: 600; }
+    .callout { border-left: 4px solid #127570; background: #e9f7f6; padding: 0.9rem 1.2rem; border-radius: 6px; margin-top: 1rem; }
+    .error-output { color: #ffccd5; }
+    pre code { background: transparent; color: inherit; padding: 0; display: block; white-space: pre; }
+  </style>
+  <script defer src="app.js"></script>
+</head>
+<body data-page="api-testing">
+  <div class="config-error" data-role="config-error" hidden></div>
+  <header>
+    <h1>Плейбук тестирования API</h1>
+    <p>Выполняйте основные запросы к сервису NER прямо из браузера и анализируйте ответы.</p>
+    <nav>
+      <ul>
+        <li><a href="index.html">Центр документации</a></li>
+        <li><a href="model-upload-guide.html">Загрузка моделей</a></li>
+        <li><a href="backend-engineering-guide.html">Бекенд</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main>
+    <section>
+      <h2>1. Матрица эндпойнтов</h2>
+      <table>
+        <thead>
+          <tr><th>Эндпойнт</th><th>Метод</th><th>Аутентификация</th><th>Описание</th></tr>
+        </thead>
+        <tbody>
+          <tr><td data-config="endpoints.predict">/api/predict</td><td>POST</td><td>—</td><td>Предсказание сущностей для текста.</td></tr>
+          <tr><td data-config="endpoints.health">/health</td><td>GET</td><td>—</td><td>Готовность сервиса и активного runtime.</td></tr>
+          <tr><td data-config="endpoints.liveness">/health/liveness</td><td>GET</td><td>—</td><td>Проверка «живости» процесса.</td></tr>
+          <tr><td data-config="endpoints.metrics">/metrics</td><td>GET</td><td>—</td><td>Экспонирование метрик Prometheus.</td></tr>
+          <tr><td data-config="endpoints.adminList">/api/admin/models</td><td>GET</td><td><span class="badge">X-API-Key</span></td><td>Просмотр загруженных моделей.</td></tr>
+          <tr><td data-config="endpoints.adminUpload">/api/admin/models/upload</td><td>POST</td><td><span class="badge">X-API-Key</span></td><td>Загрузка нового бандла.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>2. Подготовка окружения</h2>
+      <div class="controls">
+        <div>
+          <label for="testing-base-url">Базовый URL</label>
+          <input id="testing-base-url" type="url" data-config-value="apiBaseUrl" placeholder="http://localhost:8080">
+        </div>
+        <div>
+          <label for="testing-api-key">Административный API-ключ</label>
+          <input id="testing-api-key" type="text" data-config-value="adminApiKey" autocomplete="off">
+          <p class="callout">Ключ используется для кнопки «Список моделей» (добавляется в <code>X-API-Key</code>).</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>3. Тест предсказания</h2>
+      <label for="testing-text">Текст для извлечения сущностей</label>
+      <textarea id="testing-text" placeholder="Введите фразу для анализа"></textarea>
+      <div class="button-row">
+        <button id="testing-predict-btn">Выполнить POST /api/predict</button>
+        <button id="testing-health-btn">Проверить /health</button>
+        <button id="testing-admin-list-btn">Список моделей (GET)</button>
+      </div>
+      <pre id="testing-output">Ответы запросов появятся здесь.</pre>
+      <div class="callout">
+        После успешного предсказания обратите внимание на поля <code>start_index</code>, <code>end_index</code> и <code>entity</code> — они формируются вручную в <code>app/model/postprocess.py</code> и помогают отслеживать коллизии сущностей.
+      </div>
+    </section>
+
+    <section>
+      <h2>4. Автоматизация</h2>
+      <pre><code>pytest tests/test_public_api.py::test_predict_empty_whitespace_returns_empty
+pytest tests/test_admin_api.py -k activate
+pytest tests/test_model_lifecycle.py</code></pre>
+      <p>Добавляйте новые сценарии в <code>tests/</code>, чтобы сохранить поведение API неизменным при обновлении моделей и зависимостей.</p>
+    </section>
+  </main>
+</body>
+</html>

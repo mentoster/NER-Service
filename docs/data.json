@@ -1,0 +1,22 @@
+{
+  "projectName": "Сервис Hackathon NER",
+  "description": "Высокопроизводительный сервис именованных сущностей с поддержкой горячей смены моделей.",
+  "apiBaseUrl": "http://localhost:8080",
+  "adminApiKey": "admin123",
+  "samplePredictText": "молоко пастеризованное 1л бренд Простоквашино",
+  "documentation": {
+    "readme": "../README.md",
+    "architecture": "../Project_Architecture_Blueprint.md",
+    "structure": "../Project_Folders_Structure_Blueprint.md"
+  },
+  "endpoints": {
+    "predict": "/api/predict",
+    "health": "/health",
+    "liveness": "/health/liveness",
+    "metrics": "/metrics",
+    "adminList": "/api/admin/models",
+    "adminUpload": "/api/admin/models/upload",
+    "adminActivate": "/api/admin/models/{model_id}/activate",
+    "adminStatus": "/api/admin/models/{model_id}/status"
+  }
+}
