@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Мониторинг метрик</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 0; background: #f4f6fb; color: #10243f; }
+    header { background: #1c7c8c; color: #fff; padding: 1.8rem 3rem; }
+    header h1 { margin: 0 0 0.4rem; }
+    header nav ul { list-style: none; padding: 0; margin: 0.8rem 0 0; display: flex; flex-wrap: wrap; gap: 1rem; }
+    header nav a { color: #dcf6ff; text-decoration: none; font-weight: 600; }
+    header nav a:hover { text-decoration: underline; }
+    main { padding: 2.5rem 3rem; max-width: 1200px; margin: 0 auto; }
+    section { background: #fff; border-radius: 10px; padding: 1.8rem; margin-bottom: 1.8rem; box-shadow: 0 18px 40px rgba(15, 23, 42, 0.08); }
+    h2 { color: #1c7c8c; margin-top: 0; }
+    label { display: block; font-weight: 600; margin-bottom: 0.35rem; }
+    input[type="url"], input[type="text"] { width: 100%; max-width: 420px; padding: 0.55rem 0.65rem; border-radius: 6px; border: 1px solid #cbd5e1; box-sizing: border-box; }
+    button { padding: 0.65rem 1.1rem; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; background: #1c7c8c; color: #fff; }
+    button:hover { background: #166372; }
+    .controls { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+    .inline-tip { font-size: 0.9rem; color: #617086; margin-top: 0.35rem; }
+    .stats { font-weight: 600; margin-bottom: 0.75rem; }
+    .search-box { max-width: 320px; }
+    .badge { display: inline-block; margin-left: 0.6rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: #e0f3f6; color: #0a5360; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; }
+    .metric-count { margin-left: 0.6rem; font-size: 0.85rem; color: #516070; }
+    .metric-block { margin-bottom: 1rem; border: 1px solid #e2e8f0; border-radius: 8px; background: #f9fbfd; }
+    .metric-block summary { cursor: pointer; padding: 0.85rem 1.2rem; font-size: 1.05rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+    .metric-block summary::-webkit-details-marker { display: none; }
+    .metric-block[open] summary { background: #ecf9fb; border-bottom: 1px solid #dce6ee; }
+    .metric-help { margin: 0.75rem 1.2rem 1rem; color: #516070; }
+    .metrics-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+    .metrics-table th, .metrics-table td { padding: 0.55rem 0.6rem; border-bottom: 1px solid #dde5ef; text-align: left; vertical-align: top; }
+    .metrics-table th { background: #f1f7fb; font-weight: 600; color: #0f2e52; }
+    .metrics-table tr:last-child td { border-bottom: none; }
+    .metrics-table code { background: #e6f1ff; padding: 0.1rem 0.25rem; border-radius: 4px; color: #0a3d73; }
+    pre { background: #0f172a; color: #f8fbff; padding: 1rem; border-radius: 8px; overflow: auto; font-size: 0.95rem; }
+    pre code { background: transparent; color: inherit; padding: 0; display: block; white-space: pre; }
+    .warning-box { border-left: 4px solid #f08a00; background: #fff3d9; padding: 0.9rem 1.2rem; border-radius: 6px; color: #7a4d00; }
+    .warning-box ul { margin: 0.6rem 0 0; padding-left: 1.2rem; }
+    .warning-box li { margin-bottom: 0.3rem; }
+    .error { color: #b42318; font-weight: 600; }
+  </style>
+  <script defer src="app.js"></script>
+</head>
+<body data-page="metrics-viewer">
+  <div class="config-error" data-role="config-error" hidden></div>
+  <header>
+    <h1>Мониторинг Prometheus-метрик</h1>
+    <p>Получайте актуальные значения и удобный формат просмотра для экспозиции <code data-config="endpoints.metrics">/metrics</code>.</p>
+    <nav>
+      <ul>
+        <li><a href="index.html">Центр документации</a></li>
+        <li><a href="model-upload-guide.html">Загрузка моделей</a></li>
+        <li><a href="backend-engineering-guide.html">Бекенд</a></li>
+        <li><a href="api-testing-playbook.html">Тестирование API</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main>
+    <section>
+      <h2>1. Подключение</h2>
+      <div class="controls">
+        <div>
+          <label for="metrics-base-url">Базовый URL сервиса</label>
+          <input id="metrics-base-url" type="url" data-config-value="apiBaseUrl" data-storage-key="baseUrl" placeholder="https://ner-service.mentoster.tech">
+          <p class="inline-tip">Укажите адрес, где доступна экспозиция Prometheus. Значение сохраняется в localStorage и автоматически подставляется на всех страницах.</p>
+        </div>
+        <div>
+          <label for="metrics-search">Фильтр по имени метрики или меткам</label>
+          <input id="metrics-search" type="text" class="search-box" placeholder="Например, http_requests_total или backend=onnx">
+          <p class="inline-tip">Поиск выполняется по имени метрики и всем ключам/значениям меток.</p>
+        </div>
+      </div>
+      <button id="metrics-refresh-btn" style="margin-top: 1rem;">Обновить метрики</button>
+    </section>
+
+    <section>
+      <h2>2. Сводка и предупреждения</h2>
+      <p id="metrics-stats" class="stats">Метрики ещё не загружены.</p>
+      <div id="metrics-warnings" class="warning-box" hidden></div>
+    </section>
+
+    <section>
+      <h2>3. Структурированный просмотр</h2>
+      <div id="metrics-output">
+        <p>Здесь появятся метрики после выполнения запроса.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. Исходный текст экспозиции</h2>
+      <pre id="metrics-raw"><code>Метрики ещё не загружены.</code></pre>
+    </section>
+  </main>
+</body>
+</html>

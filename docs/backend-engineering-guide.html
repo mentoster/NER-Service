@@ -29,6 +29,7 @@
     .config-panel button:hover { background: #195fa4; }
     .error-output { color: #ffccd5; }
     pre code { background: transparent; color: inherit; padding: 0; display: block; white-space: pre; }
+    .inline-tip { font-size: 0.9rem; color: #52606d; margin-top: 0.5rem; }
   </style>
   <script defer src="app.js"></script>
 </head>
@@ -42,6 +43,7 @@
         <li><a href="index.html">Центр документации</a></li>
         <li><a href="model-upload-guide.html">Загрузка моделей</a></li>
         <li><a href="api-testing-playbook.html">Тестирование API</a></li>
+        <li><a href="metrics-viewer.html">Метрики</a></li>
       </ul>
     </nav>
   </header>
@@ -115,10 +117,11 @@ uvicorn app.api.main:create_app --reload --port 8080</code></pre>
       <p>Запустите стандартные проверки прямо со страницы: <code>/health</code> вернёт JSON, <code>/metrics</code> — первые строки экспонируемых метрик.</p>
       <div class="config-panel">
         <label for="backend-base-url">Базовый URL:</label>
-        <input id="backend-base-url" type="url" data-config-value="apiBaseUrl" placeholder="http://localhost:8080">
+        <input id="backend-base-url" type="url" data-config-value="apiBaseUrl" data-storage-key="baseUrl" placeholder="https://ner-service.mentoster.tech">
         <button id="backend-health-btn">Проверить /health</button>
         <button id="backend-metrics-btn">Посмотреть /metrics</button>
       </div>
+      <p class="inline-tip">URL хранится локально (localStorage) и подставляется на всех страницах документации.</p>
       <pre id="backend-output">Ответы появятся здесь.</pre>
     </section>
 

@@ -44,6 +44,7 @@
         <li><a href="index.html">Центр документации</a></li>
         <li><a href="model-upload-guide.html">Загрузка моделей</a></li>
         <li><a href="backend-engineering-guide.html">Бекенд</a></li>
+        <li><a href="metrics-viewer.html">Метрики</a></li>
       </ul>
     </nav>
   </header>
@@ -70,12 +71,12 @@
       <div class="controls">
         <div>
           <label for="testing-base-url">Базовый URL</label>
-          <input id="testing-base-url" type="url" data-config-value="apiBaseUrl" placeholder="http://localhost:8080">
+          <input id="testing-base-url" type="url" data-config-value="apiBaseUrl" data-storage-key="baseUrl" placeholder="https://ner-service.mentoster.tech">
         </div>
         <div>
           <label for="testing-api-key">Административный API-ключ</label>
-          <input id="testing-api-key" type="text" data-config-value="adminApiKey" autocomplete="off">
-          <p class="callout">Ключ используется для кнопки «Список моделей» (добавляется в <code>X-API-Key</code>).</p>
+          <input id="testing-api-key" type="text" data-config-value="adminApiKey" data-storage-key="adminKey" autocomplete="off">
+          <p class="callout">Ключ используется для кнопки «Список моделей» (добавляется в <code>X-API-Key</code>) и сохраняется локально в браузере.</p>
         </div>
       </div>
     </section>

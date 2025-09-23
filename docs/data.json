@@ -1,8 +1,11 @@
 {
   "projectName": "Сервис Hackathon NER",
   "description": "Высокопроизводительный сервис именованных сущностей с поддержкой горячей смены моделей.",
-  "apiBaseUrl": "http://localhost:8080",
-  "adminApiKey": "admin123",
+  "apiBaseUrl": "https://ner-service.mentoster.tech",
+  "adminApiKey": "",
+  "serviceUrl": "https://ner-service.mentoster.tech",
+  "repositoryUrl": "https://github.com/mentoster/NER-Service",
+  "docsHostingUrl": "https://mentoster.github.io/NER-Service/",
   "samplePredictText": "молоко пастеризованное 1л бренд Простоквашино",
   "documentation": {
     "readme": "../README.md",

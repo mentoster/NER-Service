@@ -35,6 +35,7 @@
     .config-error { background: #ffe0e0; color: #9e1b32; padding: 1rem 1.2rem; margin: 1rem 3rem; border-radius: 8px; border: 1px solid #f5a3a3; }
     .error-output { color: #ffccd5; }
     pre code { background: transparent; color: inherit; padding: 0; display: block; white-space: pre; }
+    .inline-tip { font-size: 0.9rem; color: #4c566a; margin-top: 0.5rem; }
   </style>
   <script defer src="app.js"></script>
 </head>
@@ -48,6 +49,7 @@
         <li><a href="model-upload-guide.html">Загрузка моделей</a></li>
         <li><a href="backend-engineering-guide.html">Руководство для бекенда</a></li>
         <li><a href="api-testing-playbook.html">Тестирование API</a></li>
+        <li><a href="metrics-viewer.html">Мониторинг метрик</a></li>
       </ul>
     </nav>
   </header>
@@ -58,6 +60,9 @@
         <li>Проект построен на <strong>FastAPI</strong>, использует асинхронный стек Python 3.11 и поддерживает <strong>ONNX Runtime</strong> и <strong>HuggingFace Transformers</strong>.</li>
         <li>Слои приложения разделены на <code>app/api</code>, <code>app/core</code>, <code>app/model</code> и <code>app/services</code>; тесты находятся в <code>tests/</code>.</li>
         <li>Ключевые документы: <a data-config-href="documentation.readme">README</a>, <a data-config-href="documentation.architecture">Архитектура</a>, <a data-config-href="documentation.structure">Структура папок</a>.</li>
+        <li>Боевой URL: <a data-config-href="serviceUrl" target="_blank" rel="noopener">ner-service.mentoster.tech</a>.</li>
+        <li>Репозиторий: <a data-config-href="repositoryUrl" target="_blank" rel="noopener">GitHub / NER-Service</a>.</li>
+        <li>Хостинг документации: <a data-config-href="docsHostingUrl" target="_blank" rel="noopener">mentoster.github.io/NER-Service</a>.</li>
       </ul>
       <a class="button" href="backend-engineering-guide.html">Перейти к архитектуре</a>
     </section>
@@ -80,6 +85,11 @@
           <p>Запускайте тестовые запросы к API и просматривайте ответы без дополнительных утилит.</p>
           <a class="button" href="api-testing-playbook.html">Гид по тестам</a>
         </div>
+        <div class="card">
+          <strong>DevOps / SRE</strong>
+          <p>Анализируйте экспозицию Prometheus и контролируйте ключевые метрики.</p>
+          <a class="button" href="metrics-viewer.html">Просмотр метрик</a>
+        </div>
       </div>
     </section>
 
@@ -88,9 +98,10 @@
       <p>Укажите адрес сервиса и выполните запрос к эндпойнту <code>/health</code> одной кнопкой.</p>
       <div class="config-panel">
         <label for="index-base-url">Базовый URL:</label>
-        <input id="index-base-url" type="url" data-config-value="apiBaseUrl" placeholder="http://localhost:8080">
+        <input id="index-base-url" type="url" data-config-value="apiBaseUrl" data-storage-key="baseUrl" placeholder="https://ner-service.mentoster.tech">
         <button id="index-check-health">Проверить /health</button>
       </div>
+      <p class="inline-tip">Значения URL и админ-ключа сохраняются локально в браузере и доступны на всех страницах.</p>
       <pre id="index-health-output">Результаты запроса появятся здесь.</pre>
     </section>
 
@@ -105,7 +116,7 @@
     </section>
   </main>
   <footer>
-    <p>Центр документации • <span data-config="projectName">Сервис Hackathon NER</span></p>
+    <p>Центр документации • <span data-config="projectName">Сервис Hackathon NER</span> • <a data-config-href="docsHostingUrl" target="_blank" rel="noopener">GitHub Pages</a></p>
   </footer>
 </body>
 </html>

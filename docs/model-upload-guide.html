@@ -45,6 +45,7 @@
         <li><a href="index.html">Центр документации</a></li>
         <li><a href="backend-engineering-guide.html">Бекенд</a></li>
         <li><a href="api-testing-playbook.html">Тестирование API</a></li>
+        <li><a href="metrics-viewer.html">Метрики</a></li>
       </ul>
     </nav>
   </header>
@@ -55,12 +56,12 @@
       <div class="config-grid">
         <div>
           <label for="upload-base-url">Базовый URL сервиса</label>
-          <input id="upload-base-url" type="url" data-config-value="apiBaseUrl" placeholder="http://localhost:8080">
+          <input id="upload-base-url" type="url" data-config-value="apiBaseUrl" data-storage-key="baseUrl" placeholder="https://ner-service.mentoster.tech">
         </div>
         <div>
           <label for="upload-api-key">Административный API-ключ</label>
-          <input id="upload-api-key" type="text" data-config-value="adminApiKey" autocomplete="off">
-          <p class="inline-note">Ключ будет добавлен в заголовок <code>X-API-Key</code>.</p>
+          <input id="upload-api-key" type="text" data-config-value="adminApiKey" data-storage-key="adminKey" autocomplete="off">
+          <p class="inline-note">Ключ будет добавлен в заголовок <code>X-API-Key</code> и сохраняется локально в браузере.</p>
         </div>
       </div>
     </section>
