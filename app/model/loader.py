@@ -389,7 +389,18 @@ def validate(
             try:
                 result = runtime.predict(canonical, timeout_ms)
                 if asyncio.iscoroutine(result):
-                    tokens = asyncio.run(result)
+                    timeout_s = timeout_ms / 1000.0
+                    try:
+                        # If we're already in an event loop, run in a separate thread with its own loop.
+                        asyncio.get_running_loop()
+                        import concurrent.futures
+                        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                            tokens = pool.submit(
+                                lambda: asyncio.run(asyncio.wait_for(result, timeout=timeout_s))
+                            ).result()
+                    except RuntimeError:
+                        # No running loop in this thread; safe to run directly.
+                        tokens = asyncio.run(asyncio.wait_for(result, timeout=timeout_s))
                 else:
                     _logger.warning(
                         "runtime predict returned non-coroutine",
