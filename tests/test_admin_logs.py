@@ -18,8 +18,8 @@ def _make_settings(tmp_path: str) -> Settings:
 
 def _write_lines(path: str, lines):
     with open(path, "w", encoding="utf-8") as fh:
-        for l in lines:
-            fh.write(l.rstrip("\n") + "\n")
+        for line in lines:
+            fh.write(line.rstrip("\n") + "\n")
 
 
 def _write_gz(path: str, lines):
