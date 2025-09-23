@@ -66,3 +66,8 @@ casaos-logs:
 .PHONY: casaos-config
 casaos-config:
 	$(CASAOS_COMPOSE) config
+
+.PHONY: casaos-restart
+casaos-restart:
+	$(CASAOS_COMPOSE) down
+	$(CASAOS_COMPOSE) up -d --build

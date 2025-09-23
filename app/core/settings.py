@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+import json
 from typing import List, Optional, Iterable
 
 from dotenv import load_dotenv
@@ -88,7 +89,17 @@ class Settings(BaseSettings):
         if v is None:
             return []
         if isinstance(v, str):
-            parts = [p.strip() for p in v.split(",") if p.strip()]
+            candidate = v.strip()
+            if not candidate:
+                return []
+            if candidate.startswith("["):
+                try:
+                    parsed = json.loads(candidate)
+                    if isinstance(parsed, list):
+                        return [str(item).strip() for item in parsed if str(item).strip()]
+                except json.JSONDecodeError:
+                    pass
+            parts = [p.strip() for p in candidate.split(",") if p.strip()]
             return parts
         return v
 
