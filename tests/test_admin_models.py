@@ -10,6 +10,7 @@ from app.api.main import create_app
 from app.core.settings import Settings
 from app.model import runtime_manager
 from app.model.runtime import FakeRuntime
+from app.model.types import Label
 
 
 def _make_settings(tmp_path, max_upload_mb=5):
@@ -43,7 +44,7 @@ async def test_list_models_empty_and_after_upload(tmp_path):
         assert r.json() == []
 
         # build minimal valid zip
-        labels = ["TYPE", "BRAND", "VOLUME", "PERCENT"]
+        labels = [label.value for label in Label if label is not Label.O]
         manifest = {"model_id": "m1", "backend": "onnx", "entry": {"onnx": "onnx/model.onnx"}}
         files = {
             "manifest.json": json.dumps(manifest),
@@ -88,7 +89,7 @@ async def test_activate_returns_accepted_and_state_warming(tmp_path, monkeypatch
     settings = _make_settings(tmp_path)
     app = create_app(settings)
     # prepare a version on disk
-    labels = ["TYPE", "BRAND", "VOLUME", "PERCENT"]
+    labels = [label.value for label in Label if label is not Label.O]
     manifest = {"model_id": "m2", "backend": "onnx", "entry": {"onnx": "onnx/model.onnx"}}
     files = {
         "manifest.json": json.dumps(manifest),
@@ -140,7 +141,7 @@ async def test_activate_returns_accepted_and_state_warming(tmp_path, monkeypatch
 async def test_delete_inactive_succeeds_and_delete_active_returns_409(tmp_path, monkeypatch):
     settings = _make_settings(tmp_path)
     app = create_app(settings)
-    labels = ["TYPE", "BRAND", "VOLUME", "PERCENT"]
+    labels = [label.value for label in Label if label is not Label.O]
     manifest = {"model_id": "m3", "backend": "onnx", "entry": {"onnx": "onnx/model.onnx"}}
     files = {
         "manifest.json": json.dumps(manifest),

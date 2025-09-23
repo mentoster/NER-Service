@@ -85,17 +85,17 @@ curl -X POST "http://localhost:8080/api/predict" \
   {
     "start_index": 0,
     "end_index": 21,
-    "entity": "TYPE"
+    "entity": "B-TYPE"
   },
   {
     "start_index": 22,
     "end_index": 24,
-    "entity": "VOLUME"
+    "entity": "B-VOLUME"
   },
   {
     "start_index": 34,
     "end_index": 47,
-    "entity": "BRAND"
+    "entity": "B-BRAND"
   }
 ]
 ```

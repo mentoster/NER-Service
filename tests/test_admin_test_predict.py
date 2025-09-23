@@ -23,9 +23,9 @@ async def test_admin_test_predict_requires_auth():
 async def test_admin_test_predict_returns_spans_and_telemetry(monkeypatch):
     # Build a fake runtime that returns token labels for "молоко 1л"
     tokens = [
-        TokenLabel(text="молоко", start=0, end=6, label=Label.TYPE),
+        TokenLabel(text="молоко", start=0, end=6, label=Label.B_TYPE),
         TokenLabel(text=" ", start=6, end=7, label=Label.O),
-        TokenLabel(text="1л", start=7, end=9, label=Label.VOLUME),
+        TokenLabel(text="1л", start=7, end=9, label=Label.B_VOLUME),
     ]
     fake = FakeRuntime(name="fake-test", tokens=tokens, ready=True, latency_ms=10, model_id="model-xyz", backend="onnx")
     monkeypatch.setattr(runtime_manager, "get_active_runtime", lambda: fake)
@@ -46,7 +46,7 @@ async def test_admin_test_predict_returns_spans_and_telemetry(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_admin_test_predict_debug_includes_debug_info_when_enabled(monkeypatch):
-    tokens = [TokenLabel(text="abc", start=0, end=3, label=Label.TYPE)]
+    tokens = [TokenLabel(text="abc", start=0, end=3, label=Label.B_TYPE)]
     fake = FakeRuntime(name="fake", tokens=tokens, ready=True, latency_ms=0, model_id="m1", backend="onnx")
     monkeypatch.setattr(runtime_manager, "get_active_runtime", lambda: fake)
 

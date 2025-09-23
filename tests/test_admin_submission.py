@@ -24,9 +24,9 @@ async def test_submission_happy_path_streams_csv(monkeypatch):
 
         async def predict(self, text: str, _timeout_ms: int):
             if "молоко" in text:
-                return [TokenLabel(text="молоко", start=0, end=6, label=Label.TYPE)]
+                return [TokenLabel(text="молоко", start=0, end=6, label=Label.B_TYPE)]
             if "йогурт" in text:
-                return [TokenLabel(text="йогурт", start=0, end=6, label=Label.BRAND)]
+                return [TokenLabel(text="йогурт", start=0, end=6, label=Label.B_BRAND)]
             return [TokenLabel(text=text, start=0, end=len(text), label=Label.O)]
 
     monkeypatch.setattr(runtime_manager, "get_active_runtime", lambda: SimpleFake())
@@ -40,8 +40,8 @@ async def test_submission_happy_path_streams_csv(monkeypatch):
         body = r.content.decode("utf-8")
         # should contain two rows plus header
         assert "1;" in body and "2;" in body
-        # predictions should include entity names
-        assert "TYPE" in body and "BRAND" in body
+        # predictions should include entity names in BIO format
+        assert "B-TYPE" in body and "B-BRAND" in body
 
 
 @pytest.mark.asyncio

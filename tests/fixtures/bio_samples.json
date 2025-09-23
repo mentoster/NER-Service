@@ -1,0 +1,44 @@
+[
+  {
+    "description": "Simple BIO sequence with distinct entities",
+    "input_text": "milk 1l BrandX",
+    "expected_entities": [
+      {
+        "start_index": 0,
+        "end_index": 4,
+        "entity": "B-TYPE"
+      },
+      {
+        "start_index": 5,
+        "end_index": 7,
+        "entity": "B-VOLUME"
+      },
+      {
+        "start_index": 8,
+        "end_index": 14,
+        "entity": "B-BRAND"
+      }
+    ]
+  },
+  {
+    "description": "BIO sequence with multi-token entity",
+    "input_text": "fresh cow milk 2 l Brand Y",
+    "expected_entities": [
+      {
+        "start_index": 0,
+        "end_index": 14,
+        "entity": "B-TYPE"
+      },
+      {
+        "start_index": 15,
+        "end_index": 18,
+        "entity": "B-VOLUME"
+      },
+      {
+        "start_index": 19,
+        "end_index": 26,
+        "entity": "B-BRAND"
+      }
+    ]
+  }
+]

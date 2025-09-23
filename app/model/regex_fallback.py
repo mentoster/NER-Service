@@ -18,6 +18,7 @@ import re
 from typing import List, Optional
 
 from app.model.postprocess import TokenLabel, token_labels_to_spans, Span, resolve_overlaps
+from app.model.types import Label
 from app.core.settings import get_settings
 
 # Precompiled patterns (Unicode-aware, case-insensitive where relevant)
@@ -49,9 +50,9 @@ def detect_fallback(text: str) -> List[TokenLabel]:
 
     tokens: List[TokenLabel] = []
     for m in _VOLUME_RE.finditer(text):
-        tokens.append(TokenLabel(m.group(0), m.start(), m.end(), "VOLUME"))
+        tokens.append(TokenLabel(m.group(0), m.start(), m.end(), Label.B_VOLUME.value))
     for m in _PERCENT_RE.finditer(text):
-        tokens.append(TokenLabel(m.group(0), m.start(), m.end(), "PERCENT"))
+        tokens.append(TokenLabel(m.group(0), m.start(), m.end(), Label.B_PERCENT.value))
 
     # Deterministic ordering
     tokens.sort(key=lambda t: (t.start, -t.end))

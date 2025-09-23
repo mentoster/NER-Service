@@ -5,7 +5,7 @@ Minimal HuggingFace / PyTorch runtime implementation for NER (HFRuntime).
 
 Expected model bundle layout (relative to model_dir):
 - manifest.json           # optional, may contain "seq_len" or "max_seq_len"
-- labels.json             # JSON array of label names, e.g. ["TYPE","BRAND","VOLUME","PERCENT","O"]
+- labels.json             # JSON array of label names, e.g. ["B-TYPE","I-TYPE", ..., "O"]
 - tokenizer/              # HF tokenizer folder (fast tokenizer recommended)
 - hf/                     # HF model folder (weights/config) for AutoModelForTokenClassification
 

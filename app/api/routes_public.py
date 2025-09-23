@@ -30,7 +30,7 @@ async def predict(payload: schemas.PredictRequest, request: Request):
     Example request:
       {"input": "молоко 1л"}
     Example response:
-      [{"start_index": 0, "end_index": 6, "entity": "TYPE"}]
+      [{"start_index": 0, "end_index": 6, "entity": "B-TYPE"}]
 
     Behavior:
       - Accepts JSON body with {"input": "<text>"} (trimmed).
@@ -221,10 +221,14 @@ async def health_check(request: Request):
         status = readiness.get("status", "degraded")
         model_id = readiness.get("model_id") or ""
         backend = readiness.get("backend") or settings.MODEL_BACKEND or ""
+        runtime_ready = bool(readiness.get("runtime_ready", status == "ok"))
+        detail = readiness.get("details")
     except Exception:
         status = "degraded"
         model_id = ""
         backend = settings.MODEL_BACKEND or ""
+        runtime_ready = False
+        detail = "runtime_check_failed"
 
     # Update process uptime metric (best-effort)
     try:
@@ -232,7 +236,14 @@ async def health_check(request: Request):
     except Exception:
         pass
 
-    resp = schemas.HealthResponse(status=status, model_id=model_id, backend=backend, uptime_s=round(uptime, 3))
+    resp = schemas.HealthResponse(
+        status=status,
+        runtime_ready=runtime_ready,
+        model_id=model_id,
+        backend=backend,
+        uptime_s=round(uptime, 3),
+        details=detail,
+    )
 
     if status != "ok":
         # Use standardized error envelope for degraded state

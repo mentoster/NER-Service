@@ -255,7 +255,7 @@ class PredictRequest(BaseModel):
 class Span(BaseModel):
     start_index: int
     end_index: int    # Exclusive
-    entity: Literal["TYPE", "BRAND", "VOLUME", "PERCENT"]
+    entity: Literal["B-TYPE", "I-TYPE", "B-BRAND", "I-BRAND", "B-VOLUME", "I-VOLUME", "B-PERCENT", "I-PERCENT"]
 
 class ModelItem(BaseModel):
     id: str
@@ -273,7 +273,17 @@ class TokenLabel(NamedTuple):
     end: int          # Character index (exclusive)
     label: Label      # BIO or entity label
 
-Label = Literal["TYPE", "BRAND", "VOLUME", "PERCENT", "O"]
+Label = Literal[
+    "B-TYPE",
+    "I-TYPE",
+    "B-BRAND",
+    "I-BRAND",
+    "B-VOLUME",
+    "I-VOLUME",
+    "B-PERCENT",
+    "I-PERCENT",
+    "O",
+]
 ```
 
 ### Data Flow Patterns
@@ -299,7 +309,7 @@ sequenceDiagram
     Postprocess->>Postprocess: Resolve overlaps
     Postprocess->>Postprocess: Apply regex fallback
     Postprocess-->>API: List[Span]
-    API-->>Client: [{"start_index": 0, "end_index": 6, "entity": "TYPE"}]
+    API-->>Client: [{"start_index": 0, "end_index": 6, "entity": "B-TYPE"}]
 ```
 
 ## 5. Architectural Layers and Dependencies

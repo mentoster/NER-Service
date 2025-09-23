@@ -1,5 +1,6 @@
 import asyncio
 import json
+from pathlib import Path
 
 import pytest
 from fastapi import status
@@ -49,9 +50,9 @@ async def test_predict_too_long_returns_413(settings):
 async def test_predict_happy_path_integration(settings, monkeypatch):
     # Build a fake runtime that returns token labels: "молоко 1л" -> TYPE and VOLUME tokens
     tokens = [
-        TokenLabel(text="молоко", start=0, end=6, label=Label.TYPE),
+        TokenLabel(text="молоко", start=0, end=6, label=Label.B_TYPE),
         TokenLabel(text=" ", start=6, end=7, label=Label.O),
-        TokenLabel(text="1л", start=7, end=9, label=Label.VOLUME),
+        TokenLabel(text="1л", start=7, end=9, label=Label.B_VOLUME),
     ]
     fake = FakeRuntime(name="fake-test", tokens=tokens, ready=True, latency_ms=0, model_id="model-xyz", backend="onnx")
     monkeypatch.setattr(runtime_manager, "get_active_runtime", lambda: fake)
@@ -63,8 +64,8 @@ async def test_predict_happy_path_integration(settings, monkeypatch):
         spans = r.json()
         # expect two spans: TYPE and VOLUME
         assert isinstance(spans, list)
-        assert any(s["entity"] == "TYPE" for s in spans)
-        assert any(s["entity"] == "VOLUME" for s in spans)
+        assert any(s["entity"] == "B-TYPE" for s in spans)
+        assert any(s["entity"] == "B-VOLUME" for s in spans)
 
 
 @pytest.mark.asyncio
@@ -78,6 +79,7 @@ async def test_health_ok_and_degraded(settings, monkeypatch):
         assert r.status_code == 200
         body = r.json()
         assert body["status"] == "ok"
+        assert body["runtime_ready"] is True
 
     # runtime missing / degraded
     monkeypatch.setattr(runtime_manager, "get_active_runtime", lambda: None)
@@ -87,3 +89,35 @@ async def test_health_ok_and_degraded(settings, monkeypatch):
         assert r.status_code == 503
         body = r.json()
         assert "error" in body
+
+@pytest.mark.asyncio
+@pytest.mark.runtime_integration
+async def test_predict_returns_bio_entities(settings, monkeypatch):
+    sample_path = Path(__file__).parent / "fixtures" / "bio_samples.json"
+    samples = json.loads(sample_path.read_text())
+    sample = samples[1]
+
+    tokens = [
+        TokenLabel(text="fresh", start=0, end=5, label="B-TYPE"),
+        TokenLabel(text=" ", start=5, end=6, label="O"),
+        TokenLabel(text="cow", start=6, end=9, label="I-TYPE"),
+        TokenLabel(text=" ", start=9, end=10, label="O"),
+        TokenLabel(text="milk", start=10, end=14, label="I-TYPE"),
+        TokenLabel(text=" ", start=14, end=15, label="O"),
+        TokenLabel(text="2", start=15, end=16, label="B-VOLUME"),
+        TokenLabel(text=" ", start=16, end=17, label="O"),
+        TokenLabel(text="l", start=17, end=18, label="I-VOLUME"),
+        TokenLabel(text=" ", start=18, end=19, label="O"),
+        TokenLabel(text="Brand", start=19, end=24, label="B-BRAND"),
+        TokenLabel(text=" ", start=24, end=25, label="O"),
+        TokenLabel(text="Y", start=25, end=26, label="I-BRAND"),
+    ]
+    fake = FakeRuntime(name="bio-runtime", tokens=tokens, ready=True, latency_ms=0, model_id="model-bio", backend="fake")
+    monkeypatch.setattr(runtime_manager, "get_active_runtime", lambda: fake)
+
+    app = create_app(settings)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+        response = await client.post("/api/predict", json={"input": sample["input_text"]})
+
+    assert response.status_code == 200
+    assert response.json() == sample["expected_entities"]

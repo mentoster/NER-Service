@@ -4,7 +4,20 @@ Minimal ONNX Runtime (MVP) implementation.
 Integration notes and usage:
 - Bundle layout: model_dir/onnx/*.onnx, labels.json, manifest.json
 - Example:
-    runtime = OnnxRuntime(model_dir="models/myid/sha", labels=["TYPE","BRAND","VOLUME","PERCENT","O"])
+    runtime = OnnxRuntime(
+        model_dir="models/myid/sha",
+        labels=[
+            "B-TYPE",
+            "I-TYPE",
+            "B-BRAND",
+            "I-BRAND",
+            "B-VOLUME",
+            "I-VOLUME",
+            "B-PERCENT",
+            "I-PERCENT",
+            "O",
+        ],
+    )
     await runtime.load_session()
     tokens = await runtime.predict("спрей 1 л", timeout_ms=5000)
 

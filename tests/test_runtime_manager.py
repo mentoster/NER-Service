@@ -128,3 +128,24 @@ async def test_concurrent_predictions_survive_swap(tmp_path, monkeypatch):
 
     # active runtime should now be newrt
     assert runtime_manager.get_active_runtime().name == "newrt"
+
+@pytest.mark.asyncio
+async def test_default_factory_wires_real_onnx_runtime(monkeypatch, tmp_path):
+    created = {}
+
+    class DummyOnnxRuntime:
+        def __init__(self, model_dir, labels):
+            created['model_dir'] = model_dir
+            created['labels'] = list(labels)
+            self.ready = True
+            self.model_id = None
+            self.backend = 'onnx'
+
+    monkeypatch.setattr('app.model.onnx_runtime.OnnxRuntime', DummyOnnxRuntime, raising=False)
+
+    labels = ["B-TYPE", "I-TYPE", "O"]
+    rt = runtime_manager._default_runtime_factory('onnx', str(tmp_path), labels)
+
+    assert isinstance(rt, DummyOnnxRuntime)
+    assert created.get('model_dir') == str(tmp_path)
+    assert created.get('labels') == labels

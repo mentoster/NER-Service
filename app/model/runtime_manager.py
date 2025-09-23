@@ -20,6 +20,7 @@ from app.model.runtime import (
     InferenceTimeout,
     RuntimeNotReady,
 )
+from app.model.types import Label
 
 _logger = get_logger(__name__)
 
@@ -34,18 +35,53 @@ _states: Dict[str, Dict[str, Any]] = {}
 
 
 # Allow tests to override runtime creation behavior by monkeypatching this.
-def _default_runtime_factory(backend: str, version_dir: str, labels: Sequence[str]) -> BaseRuntime:  # noqa: ARG001
-    # Prefer real runtime implementations when available; fall back to stubs.
+def _sanitize_labels(labels: Sequence[str]) -> List[str]:
+    if not labels:
+        return list(Label.bio_values())
+    sanitized: List[str] = []
+    for raw in labels:
+        try:
+            sanitized.append(Label.from_value(raw).value)
+        except Exception:
+            # Unknown labels are ignored; downstream runtime will validate
+            continue
+    return sanitized or list(Label.bio_values())
+
+
+def _default_runtime_factory(backend: str, version_dir: str, labels: Sequence[str]) -> BaseRuntime:
+    """Construct a runtime for the requested backend, preferring real implementations."""
+
     b = (backend or "").lower()
+    label_values = _sanitize_labels(labels)
+
+    if b == "onnx":
+        try:
+            from app.model.onnx_runtime import OnnxRuntime  # import lazily
+
+            return OnnxRuntime(model_dir=version_dir, labels=label_values)
+        except Exception as exc:  # pragma: no cover - defensive fallback
+            _logger.warning(
+                "onnx runtime import failed; using stub",
+                extra={"backend": backend, "version_dir": version_dir, "error": str(exc)},
+            )
+            return OnnxRuntimeStub()
+
     if b == "hf":
-        # real HF runtime not implemented in repo; use stub
-        rt = HFRuntimeStub()
-    elif b == "onnx":
-        rt = OnnxRuntimeStub()
-    else:
-        # for tests convenience allow "fake" backend or unknown -> FakeRuntime
-        rt = FakeRuntime(name=f"fake-{uuid.uuid4().hex[:6]}", labels=labels, model_id=None, backend=backend)
-    return rt
+        try:
+            from app.model.hf_runtime import HFRuntime  # import lazily
+
+            model_id = os.path.basename(os.path.normpath(version_dir)) or None
+            return HFRuntime(model_dir=version_dir, model_id=model_id)
+        except Exception as exc:  # pragma: no cover - defensive fallback
+            _logger.warning(
+                "hf runtime import failed; using stub",
+                extra={"backend": backend, "version_dir": version_dir, "error": str(exc)},
+            )
+            return HFRuntimeStub()
+
+    # for tests convenience allow "fake" backend or unknown -> FakeRuntime
+    fake_labels = label_values or [lbl.value for lbl in Label]
+    return FakeRuntime(name=f"fake-{uuid.uuid4().hex[:6]}", labels=fake_labels, model_id=None, backend=backend)
 
 
 _runtime_factory = _default_runtime_factory
@@ -135,6 +171,24 @@ async def _run_warmup_and_activate(model_id: str, version_dir: str, backend: str
             errors.append(f"failed to construct runtime: {exc}")
             _logger.exception("runtime construction failed", extra={"model_id": model_id})
             raise
+
+        # Allow runtimes to perform explicit load/init before warmup when supported.
+        load_session = getattr(new_runtime, "load_session", None)
+        if callable(load_session):
+            try:
+                load_result = load_session()
+                if asyncio.iscoroutine(load_result):
+                    await load_result
+            except Exception as exc:
+                msg = f"runtime load_session failed: {exc}"
+                errors.append(msg)
+                _logger.exception(msg, extra={"model_id": model_id})
+                _set_state(model_id, state="failed", errors=errors, task=None)
+                try:
+                    inc_error("activation_load_failed")
+                except Exception:
+                    pass
+                return
 
         # Warmup loop
         # Use a short canonical sample to warm model
