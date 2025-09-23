@@ -60,4 +60,4 @@ USER appuser
 
 # Entrypoint: uvicorn serving the ASGI app. Uses env PORT / WORKERS at runtime.
 # Note: app module is app.api.main:app (matches repo). Adjust if your entrypoint differs.
-CMD ["uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "1"]
+CMD ["sh", "-c", "uvicorn app.api.main:app --host 0.0.0.0 --port ${PORT:-8080} --workers ${WORKERS:-1}"]
