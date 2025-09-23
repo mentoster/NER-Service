@@ -1,0 +1,25 @@
+services:
+  ner-service:
+    container_name: ner-service
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ner-service:latest
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: ${PORT:-6942}
+      WORKERS: ${WORKERS:-2}
+      MODEL_STORAGE_PATH: /app/models
+      LOG_DIR: /app/logs
+    ports:
+      - "${SERVICE_PORT:-6942}:${PORT:-6942}"
+    volumes:
+      - ./data/models:/app/models
+      - ./data/logs:/app/logs
+    networks:
+      - ner-service
+networks:
+  ner-service:
+    driver: bridge

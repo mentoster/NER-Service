@@ -1,0 +1,42 @@
+services:
+  ner-service:
+    container_name: ner-service-casaos
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ner-service:casaos
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: ${PORT:-8080}
+      MODEL_STORAGE_PATH: /app/models
+      LOG_DIR: /app/logs
+      ENABLE_OPENAPI_UI: ${ENABLE_OPENAPI_UI:-true}
+    ports:
+      - "${CASAOS_PORT:-18080}:${PORT:-8080}"
+    volumes:
+      - /DATA/AppData/ner-service/models:/app/models
+      - /DATA/AppData/ner-service/logs:/app/logs
+    networks:
+      - casaos
+x-casaos:
+  architecture:
+    - amd64
+    - arm64
+  author: "Hackathon NER Team"
+  category: "AI"
+  description:
+    en_us: "Named Entity Recognition API with hot-swappable models."
+  developer: "Hackathon NER Team"
+  main: ner-service
+  tagline:
+    en_us: "Production-grade NER inference service."
+  title:
+    en_us: "NER Service"
+  # icon and screenshot URLs can be customized when publishing to the CasaOS App Store
+  icon: ""
+  screenshot_link: []
+networks:
+  casaos:
+    driver: bridge
