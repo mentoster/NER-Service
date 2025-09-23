@@ -13,8 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
 WORKDIR /src
 
 # copy project metadata to allow reproducible installs
-COPY pyproject.toml poetry.lock* /src/
-
+COPY pyproject.toml /src/
 # Install runtime dependencies into a transferable location to keep final image small.
 RUN python -m pip install --upgrade pip=="${PIP_VERSION}" setuptools wheel \
     && python -m pip install --no-cache-dir --target=/opt/app/packages \
