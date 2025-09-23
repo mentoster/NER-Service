@@ -189,14 +189,15 @@ class LoginRateLimiter:
                 self.store.pop(ip, None)
 
 
-# Module-level limiter, lazily configured from settings on first import.
-_settings = None
-try:
-    _settings = get_settings()
-except Exception:
-    _settings = None
+def _get_limiter() -> LoginRateLimiter:
+    try:
+        settings_obj = get_settings()
+        return LoginRateLimiter(limit_per_min=getattr(settings_obj, "RATE_LIMIT_LOGIN_PER_MIN", 5))
+    except Exception:
+        return LoginRateLimiter(limit_per_min=5)
 
-_limiter = LoginRateLimiter(limit_per_min=_settings.RATE_LIMIT_LOGIN_PER_MIN if _settings else 5)
+
+_limiter = _get_limiter()
 
 
 async def require_admin(request: Request) -> AdminPrincipal:
@@ -227,10 +228,10 @@ async def require_admin(request: Request) -> AdminPrincipal:
 
 __all__ = [
     "AdminPrincipal",
-    "create_session_cookie",
-    "clear_session_cookie",
-    "validate_session_cookie",
-    "require_admin",
-    "LoginRateLimiter",
     "COOKIE_NAME",
+    "LoginRateLimiter",
+    "clear_session_cookie",
+    "create_session_cookie",
+    "require_admin",
+    "validate_session_cookie",
 ]

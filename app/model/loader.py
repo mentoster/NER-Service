@@ -78,7 +78,7 @@ def store_zip(fileobj: BinaryIO, filename: str, settings: Settings | None = None
     except UploadError:
         raise
     except Exception as exc:
-        _logger.error("failed to read upload file", extra={"msg": str(exc)})
+        _logger.exception("failed to read upload file")
         raise UploadError("failed to read uploaded file") from exc
 
     # Validate extension and zip magic
@@ -90,7 +90,7 @@ def store_zip(fileobj: BinaryIO, filename: str, settings: Settings | None = None
     except UploadError:
         raise
     except Exception as exc:
-        _logger.error("zip inspection failed", extra={"msg": str(exc)})
+        _logger.exception("zip inspection failed")
         raise UploadError("failed to inspect zip file") from exc
 
     checksum = _compute_sha256_bytesstream(data)

@@ -136,13 +136,24 @@ async def stream_submission_csv(stream: BinaryIO, runtime_manager, settings) -> 
         # Resolve runtime snapshot
         runtime = runtime_manager.get_active_runtime()
         if runtime is None or (hasattr(runtime, "ready") and not getattr(runtime, "ready", True)):
-            # Fatal for the whole submission: surface as 503
-            raise_http_error(503, "runtime_unavailable", "model runtime is not available")
+            errors += 1
+            writer.writerow([row_id, "", "runtime_unavailable"])
+            yield buf.getvalue().encode("utf-8")
+            buf.seek(0)
+            buf.truncate(0)
+            continue
 
-        # Call runtime.predict with timeout
+        # Call runtime.predict with timeout (supports async or sync backends)
         pred_start = time.perf_counter()
         try:
-            tokens = await runtime.predict(query, timeout_ms)
+            timeout_s = timeout_ms / 1000.0
+            import inspect as _inspect
+
+            pred_fn = getattr(runtime, "predict")
+            if _inspect.iscoroutinefunction(pred_fn):
+                tokens = await asyncio.wait_for(pred_fn(query, timeout_ms), timeout=timeout_s)
+            else:
+                tokens = await asyncio.wait_for(asyncio.to_thread(pred_fn, query, timeout_ms), timeout=timeout_s)
             try:
                 elapsed_ms = (time.perf_counter() - pred_start) * 1000.0
                 metrics_core.observe_predict_latency(getattr(runtime, "model_id", None), elapsed_ms)
@@ -161,7 +172,7 @@ async def stream_submission_csv(stream: BinaryIO, runtime_manager, settings) -> 
             err_code = "inference_failed"
             if isinstance(exc, RuntimeNotReady):
                 err_code = "runtime_not_ready"
-            elif isinstance(exc, InferenceTimeout):
+            elif isinstance(exc, (InferenceTimeout, asyncio.TimeoutError, TimeoutError)):
                 err_code = "predict_timeout"
             elif isinstance(exc, InferenceError):
                 err_code = "inference_error"
@@ -177,28 +188,19 @@ async def stream_submission_csv(stream: BinaryIO, runtime_manager, settings) -> 
         for t in tokens:
             lbl = getattr(t, "label", None)
             if isinstance(lbl, Label):
-                label_enum = lbl
+                label_str = lbl.value
             elif hasattr(lbl, "value"):
-                try:
-                    label_enum = Label(getattr(lbl, "value"))
-                except Exception:
-                    label_enum = Label.O
+                label_str = str(getattr(lbl, "value"))
+            elif isinstance(lbl, str):
+                label_str = lbl
             else:
-                label_enum = Label.O
-                if isinstance(lbl, str):
-                    try:
-                        label_enum = Label(lbl)
-                    except Exception:
-                        try:
-                            label_enum = Label[lbl]
-                        except Exception:
-                            label_enum = Label.O
+                label_str = "O" if lbl is None else str(lbl)
             post_tokens.append(
                 PostTokenLabel(
                     text=getattr(t, "text", ""),
                     start=int(getattr(t, "start", 0)),
                     end=int(getattr(t, "end", 0)),
-                    label=label_enum,
+                    label=label_str,
                 )
             )
 

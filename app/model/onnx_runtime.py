@@ -200,7 +200,7 @@ class OnnxRuntime(BaseRuntime):
         # Map ids to TokenLabel using offsets
         results: List[TokenLabel] = []
         n = min(len(offsets), len(ids))
-        for (start, end), idx in zip(offsets[:n], ids[:n]):
+        for (start, end), idx in zip(offsets[:n], ids[:n], strict=True):
             try:
                 label_str = labels_seq[int(idx)]
             except Exception:

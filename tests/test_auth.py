@@ -12,8 +12,8 @@ from app.api import auth as auth_mod
 
 def _make_settings():
     s = Settings()
-    s.ADMIN_API_KEY = "supersecret"
-    s.SECRET_KEY = "anothersecret"
+    s.ADMIN_API_KEY = "test_admin_key_12345"
+    s.SECRET_KEY = "test_secret_key_67890"
     s.SESSION_TTL_H = 1
     s.RATE_LIMIT_LOGIN_PER_MIN = 2
     s.ENABLE_PROMETHEUS = True
@@ -58,7 +58,7 @@ def test_logout_clears_cookie():
     app = create_app(settings)
     client = TestClient(app)
     auth_mod._limiter = auth_mod.LoginRateLimiter(limit_per_min=settings.RATE_LIMIT_LOGIN_PER_MIN)
-    r = client.post("/api/admin/login", json={"api_key": settings.ADMIN_API_KEY})
+    client.post("/api/admin/login", json={"api_key": settings.ADMIN_API_KEY})
     assert client.cookies.get(auth_mod.COOKIE_NAME)
     r2 = client.post("/api/admin/logout")
     assert r2.status_code == 200

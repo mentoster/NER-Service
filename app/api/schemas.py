@@ -202,17 +202,17 @@ SUBMISSION_CSV_EXAMPLE = "id;search_query\n1;молоко 1л\n2;йогурт 0.
 
 # Export names
 __all__ = [
-    "PredictRequest",
-    "Span",
-    "HealthResponse",
+    "ActivateAccepted",
+    "ActivateRequest",
     "AdminLoginRequest",
     "AdminMeResponse",
+    "EntityType",
+    "ErrorEnvelope",
+    "HealthResponse",
     "ModelItem",
-    "ActivateRequest",
-    "ActivateAccepted",
     "ModelStatus",
+    "PredictRequest",
+    "Span",
     "TestPredictRequest",
     "TestPredictResponse",
-    "ErrorEnvelope",
-    "EntityType",
 ]

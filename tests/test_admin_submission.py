@@ -45,7 +45,7 @@ async def test_submission_happy_path_streams_csv(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_submission_invalid_schema_returns_400_and_example(monkeypatch):
+async def test_submission_invalid_schema_returns_400_and_example():
     settings = Settings()
     settings.ADMIN_API_KEY = "secret"
     app = create_app(settings)

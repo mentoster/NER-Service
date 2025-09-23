@@ -393,8 +393,8 @@ class BundleValidationError(Exception): ...
 # app/api/middleware_errors.py
 DOMAIN_TO_HTTP_MAPPING = {
     RuntimeNotReady: (503, "runtime_not_ready"),
-    InferenceTimeout: (408, "inference_timeout"),
-    InferenceError: (500, "inference_failed"),
+    InferenceTimeout: (504, "predict_timeout"),
+    InferenceError: (502, "inference_error"),
     UploadError: (400, "upload_failed"),
 }
 ```

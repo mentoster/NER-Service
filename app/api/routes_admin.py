@@ -57,7 +57,7 @@ def login(payload: schemas.AdminLoginRequest, request: Request, response: Respon
     limiter = getattr(auth_mod, "_limiter", None)
     if limiter is None:
         limiter = auth_mod.LoginRateLimiter(limit_per_min=settings.RATE_LIMIT_LOGIN_PER_MIN)
-        setattr(auth_mod, "_limiter", limiter)
+        auth_mod._limiter = limiter  # type: ignore[attr-defined]
 
     if not limiter.allow(ip):
         try:
@@ -435,20 +435,10 @@ def delete_model(
                 if _is_current_pointing_to(p, settings):
                     errors.append("version is active")
                     return
-                # remove directory
-                for root, dirs, files in os.walk(p, topdown=False):
-                    for name in files:
-                        try:
-                            os.remove(os.path.join(root, name))
-                        except Exception:
-                            pass
-                    for name in dirs:
-                        try:
-                            os.rmdir(os.path.join(root, name))
-                        except Exception:
-                            pass
+                import shutil
+
                 try:
-                    os.rmdir(p)
+                    shutil.rmtree(p, ignore_errors=True)
                 except Exception:
                     pass
                 deleted.append(p)
@@ -727,14 +717,12 @@ async def admin_submission(request: Request, file: UploadFile = File(...), dep: 
         # best-effort: do not fail if size check cannot be performed
         pass
 
-    # Read uploaded file into a stable buffer for streaming processing.
-    # Note: reading into memory is acceptable for tests and small uploads.
+    # Use underlying file stream for streaming processing to avoid buffering entire file in memory.
+    input_buf = file.file
     try:
-        content_bytes = await file.read()
-        import io as _io
-        input_buf = _io.BytesIO(content_bytes)
+        input_buf.seek(0)
     except Exception:
-        raise_http_error(400, "invalid_upload", "failed to read uploaded file")
+        pass
 
     from app.services.submissions import stream_submission_csv  # type: ignore
     generator = stream_submission_csv(input_buf, runtime_manager, settings)

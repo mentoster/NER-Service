@@ -167,7 +167,7 @@ class RequestIDMiddleware:
             scope["state"] = state
         # Prefer attribute assignment; if that fails, attempt dict-style assignment as a last resort.
         try:
-            setattr(state, "request_id", request_id)
+            state.request_id = request_id
         except Exception:
             try:
                 state["request_id"] = request_id  # type: ignore

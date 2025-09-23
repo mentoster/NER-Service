@@ -12,6 +12,10 @@ from typing import Iterable, List, Optional
 try:
     from app.core.metrics import inc_error  # type: ignore
 except Exception:
+    import logging
+
+    logging.debug("metrics module not available; error counting disabled")
+
     def inc_error(err_type: str) -> None:  # type: ignore
         return
 

@@ -40,7 +40,7 @@ def _make_fake_onnxruntime(monkeypatch, session_run=None, capture_so: Optional[D
             if capture_so is not None:
                 capture_so["so"] = sess_options
             # store provided run behavior
-            self._run = session_run or (lambda output_names, input_feed: [])
+            self._run = session_run or (lambda _output_names, _input_feed: [])
             self._path = path
             self._sess_options = sess_options
 
@@ -86,7 +86,7 @@ def test_session_creation_applies_threading_options(monkeypatch, tmp_path):
 
 def test_predict_returns_tokenlabels(monkeypatch, tmp_path):
     # session.run returns a flat list of label ids (one id per token)
-    def fake_run(output_names, input_feed):
+    def fake_run(_output_names, _input_feed):
         # For MVP tokenization produces a single token spanning whole text,
         # so return a single id pointing to "TYPE" (index 0)
         return [0]
@@ -108,13 +108,13 @@ def test_predict_returns_tokenlabels(monkeypatch, tmp_path):
 def test_predict_timeout_raises_InferenceTimeout(monkeypatch, tmp_path):
     # create model + fake onnx that provides a session (we won't use its run)
     model_dir = _make_model_dir(tmp_path)
-    _make_fake_onnxruntime(monkeypatch, session_run=lambda o, i: [0])
+    _make_fake_onnxruntime(monkeypatch, session_run=lambda _output, _input: [0])
 
     rt = OnnxRuntime(model_dir=model_dir, labels=["TYPE", "BRAND", "VOLUME", "PERCENT", "O"])
     asyncio.run(rt.load_session())
 
     # Replace the synchronous runner with a slow function to trigger timeout
-    def slow_run(self, inputs):
+    def slow_run(_self, _inputs):
         time.sleep(0.2)
         return [0]
 
@@ -126,7 +126,7 @@ def test_predict_timeout_raises_InferenceTimeout(monkeypatch, tmp_path):
 
 def test_predict_maps_runtime_errors_to_InferenceError(monkeypatch, tmp_path):
     # session.run raises an error
-    def raising_run(output_names, input_feed):
+    def raising_run(_output_names, _input_feed):
         raise RuntimeError("session failed")
 
     model_dir = _make_model_dir(tmp_path)

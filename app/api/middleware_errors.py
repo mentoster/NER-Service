@@ -38,6 +38,13 @@ except Exception:  # pragma: no cover
 _logger = get_logger(__name__)
 
 
+def _safe_inc(code: str) -> None:
+    try:
+        inc_error(code)
+    except Exception:
+        pass
+
+
 def _request_id_from(request: Request) -> str | None:
     try:
         return getattr(request.state, "request_id", None)
@@ -50,10 +57,7 @@ async def _handle_validation_error(request: Request, exc: Any):
     Map Pydantic/FastAPI validation errors -> 400 validation_error
     """
     req_id = _request_id_from(request)
-    try:
-        inc_error("validation_error")
-    except Exception:
-        pass
+    _safe_inc("validation_error")
     status_code = status.HTTP_400_BAD_REQUEST
     code = "validation_error"
     message = "validation_failed"
@@ -88,10 +92,7 @@ async def _handle_upload_error(request: Request, exc: UploadError):
         code = "upload_failed"
         status_code = status.HTTP_400_BAD_REQUEST
 
-    try:
-        inc_error(code)
-    except Exception:
-        pass
+    _safe_inc(code)
     _logger.info(code, extra={"request_id": req_id, "path": request.url.path, "method": request.method})
     # For upload-too-large it's acceptable to return the loader message; otherwise return sanitized message.
     message = msg if code == "upload_too_large" else "upload_failed"
@@ -100,50 +101,35 @@ async def _handle_upload_error(request: Request, exc: UploadError):
 
 async def _handle_auth_error(request: Request, _exc: AuthError):
     req_id = _request_id_from(request)
-    try:
-        inc_error("unauthenticated")
-    except Exception:
-        pass
+    _safe_inc("unauthenticated")
     _logger.info("unauthenticated", extra={"request_id": req_id, "path": request.url.path, "method": request.method})
     return error_response("unauthenticated", "unauthenticated", status.HTTP_401_UNAUTHORIZED)
 
 
 async def _handle_unauthorized(request: Request, _exc: Unauthorized):
     req_id = _request_id_from(request)
-    try:
-        inc_error("unauthorized")
-    except Exception:
-        pass
+    _safe_inc("unauthorized")
     _logger.info("unauthorized", extra={"request_id": req_id, "path": request.url.path, "method": request.method})
     return error_response("unauthorized", "forbidden", status.HTTP_403_FORBIDDEN)
 
 
 async def _handle_rate_limit(request: Request, _exc: RateLimitError):
     req_id = _request_id_from(request)
-    try:
-        inc_error("rate_limited")
-    except Exception:
-        pass
+    _safe_inc("rate_limited")
     _logger.info("rate_limited", extra={"request_id": req_id, "path": request.url.path, "method": request.method})
     return error_response("rate_limited", "too many requests", status.HTTP_429_TOO_MANY_REQUESTS)
 
 
 async def _handle_runtime_not_ready(request: Request, _exc: RuntimeNotReady):
     req_id = _request_id_from(request)
-    try:
-        inc_error("runtime_not_ready")
-    except Exception:
-        pass
+    _safe_inc("runtime_not_ready")
     _logger.info("runtime_not_ready", extra={"request_id": req_id, "path": request.url.path, "method": request.method})
     return error_response("runtime_not_ready", "model runtime not ready", status.HTTP_503_SERVICE_UNAVAILABLE)
 
 
 async def _handle_inference_timeout(request: Request, _exc: InferenceTimeout):
     req_id = _request_id_from(request)
-    try:
-        inc_error("predict_timeout")
-    except Exception:
-        pass
+    _safe_inc("predict_timeout")
     _logger.info("predict_timeout", extra={"request_id": req_id, "path": request.url.path, "method": request.method})
     # Use 504 for gateway timeout semantics for inference operations
     return error_response("predict_timeout", "inference timed out", status.HTTP_504_GATEWAY_TIMEOUT)
@@ -151,10 +137,7 @@ async def _handle_inference_timeout(request: Request, _exc: InferenceTimeout):
 
 async def _handle_inference_error(request: Request, _exc: InferenceError):
     req_id = _request_id_from(request)
-    try:
-        inc_error("inference_error")
-    except Exception:
-        pass
+    _safe_inc("inference_error")
     _logger.info("inference_error", extra={"request_id": req_id, "path": request.url.path, "method": request.method})
     # Map inference implementation errors to 502 Bad Gateway as a sanitized error
     return error_response("inference_error", "inference failed", status.HTTP_502_BAD_GATEWAY)
@@ -175,12 +158,9 @@ async def _handle_http_exception(request: Request, exc: FastAPIHTTPException):
     if isinstance(detail, dict) and "error" in detail:
         body = detail
         # increment error type if code present
-        try:
-            code = detail.get("error", {}).get("code")
-            if code:
-                inc_error(code)
-        except Exception:
-            pass
+        code = detail.get("error", {}).get("code")
+        if code:
+            _safe_inc(code)
         _logger.info("http_error", extra={"request_id": req_id, "path": request.url.path, "method": request.method, "status": status_code})
         return JSONResponse(status_code=status_code, content=body)
 
@@ -197,10 +177,7 @@ async def _handle_http_exception(request: Request, exc: FastAPIHTTPException):
         502: ("bad_gateway", "bad gateway"),
     }
     code, message = mapping.get(int(status_code), ("http_error", "http error"))
-    try:
-        inc_error(code)
-    except Exception:
-        pass
+    _safe_inc(code)
     _logger.info("http_exception", extra={"request_id": req_id, "path": request.url.path, "method": request.method, "status": status_code})
     return error_response(code, message, int(status_code))
 
@@ -210,10 +187,7 @@ async def _handle_generic_exception(request: Request, _exc: Exception):
     Catch-all for unexpected exceptions. Sanitize response and avoid logging secrets to response or access logs.
     """
     req_id = _request_id_from(request)
-    try:
-        inc_error("internal_server_error")
-    except Exception:
-        pass
+    _safe_inc("internal_server_error")
     # Do not attach exception message/stacktrace to logs that may be exposed in some contexts.
     # Log only identifying context (request_id/path/method) so tests can assert no secrets leaked.
     # Log with exception context to aid debugging of unexpected internal errors.

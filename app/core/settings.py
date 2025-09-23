@@ -6,8 +6,8 @@ from functools import lru_cache
 from typing import List, Optional, Iterable
 
 from dotenv import load_dotenv
-from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Load .env if present (does not override existing environment variables)
 load_dotenv()
@@ -74,9 +74,8 @@ class Settings(BaseSettings):
     # use this path (default: /health/liveness).
     HEALTH_LIVENESS_PATH: str = Field("/health/liveness")
 
-    class Config:
-        env_prefix = ""
-        case_sensitive = True
+    # Pydantic v2 settings config
+    model_config = SettingsConfigDict(case_sensitive=True)
 
     @field_validator("ALLOWED_ORIGINS", mode="before")
     @classmethod
@@ -106,6 +105,13 @@ class Settings(BaseSettings):
         if v is None:
             return "INFO"
         return str(v).upper()
+
+    @model_validator(mode="after")
+    def _fallback_secret_key(self) -> "Settings":
+        """Ensure SECRET_KEY defaults to ADMIN_API_KEY when not provided."""
+        if not self.SECRET_KEY and self.ADMIN_API_KEY:
+            object.__setattr__(self, "SECRET_KEY", self.ADMIN_API_KEY)
+        return self
 
     def validate_runtime(self) -> None:
         """
