@@ -18,12 +18,15 @@ _start_time: Optional[float] = None
 _ready: bool = True
 
 
-class HealthResponse(BaseModel):
-    status: str
-    model_id: str
-    backend: str
-    uptime_s: float
+from app.api.schemas import HealthResponse
 
+from app.core.logging import get_logger, RequestIDMiddleware
+from app.core.settings import Settings, get_settings
+
+logger = get_logger(__name__)
+
+_start_time: Optional[float] = None
+_ready: bool = True
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     """
