@@ -303,20 +303,12 @@ def upload_model(
 
     # Validate using default runtime factory from runtime_manager
     try:
-        from app.model.runtime_manager import _runtime_factory as _rtf  # type: ignore
-    except Exception:
-        _rtf = None
-
-    try:
-        # If runtime factory available, pass it; else use a simple fake factory calling runtime_manager default
-        if _rtf:
-            validation = model_loader.validate(version_dir, runtime_factory=_rtf, settings=settings)
-        else:
-            validation = model_loader.validate(
-                version_dir,
-                runtime_factory=lambda vd, labels: runtime_manager._runtime_factory("", vd, labels),
-                settings=settings,
-            )
+        backend = getattr(settings, "MODEL_BACKEND", "onnx")
+        validation = model_loader.validate(
+            version_dir,
+            runtime_factory=lambda vd, labels: runtime_manager._runtime_factory(backend, vd, labels),
+            settings=settings,
+        )
     except Exception as exc:
         try:
             inc_error("validation_failed")
