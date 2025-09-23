@@ -81,6 +81,11 @@ async def stream_submission_csv(stream: BinaryIO, runtime_manager, settings) -> 
     except ValueError:
         raise_http_error(400, "invalid_csv", f"missing required columns; example:\n{example}")
 
+    # Fail fast if runtime is unavailable before starting the stream
+    runtime = runtime_manager.get_active_runtime()
+    if runtime is None or (hasattr(runtime, "ready") and not getattr(runtime, "ready", True)):
+        raise_http_error(503, "runtime_unavailable", "model runtime is not available")
+
     # Emit output header
     out_header = ["id", "prediction", "error"]
     buf = io.StringIO()
@@ -89,7 +94,6 @@ async def stream_submission_csv(stream: BinaryIO, runtime_manager, settings) -> 
     yield buf.getvalue().encode("utf-8")
     buf.seek(0)
     buf.truncate(0)
-
     # Process input rows sequentially
     while True:
         try:
