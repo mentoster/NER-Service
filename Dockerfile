@@ -19,8 +19,8 @@ RUN python -m pip install --upgrade pip=="${PIP_VERSION}" setuptools wheel \
     && python -m pip install --no-cache-dir --target=/opt/app/packages \
     "fastapi==${FASTAPI_VERSION}" "uvicorn[standard]==${UVICORN_VERSION}" \
     "orjson==${ORJSON_VERSION}" "prometheus-client==0.16.0" "aiofiles==23.0.0" "python-dotenv==1.0.0" \
+    "pydantic>=2.0,<3" "pydantic-settings>=2.0" "python-multipart>=0.0.6" \
     "onnxruntime==${ONNXRT_VERSION}" "transformers==${TRANSFORMERS_VERSION}" "tokenizers==${TOKENIZERS_VERSION}"
-
 # Copy application source into builder stage so we can copy only needed files later.
 COPY . /src/app
 RUN mkdir -p /opt/app/src && cp -a /src/app /opt/app/src/app
