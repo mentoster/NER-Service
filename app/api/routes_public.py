@@ -208,7 +208,7 @@ async def health_check(request: Request):
     Returns 200 with HealthResponse when active runtime is ready, otherwise raises a 503
     with standardized error envelope. Always includes process uptime in seconds.
     """
-    settings = get_settings()
+    settings = getattr(request.app.state, "settings", get_settings())
     # Compute monotonic uptime (best-effort)
     try:
         uptime = float(health.get_uptime_s())
@@ -224,6 +224,10 @@ async def health_check(request: Request):
         runtime_ready = bool(readiness.get("runtime_ready", status == "ok"))
         detail = readiness.get("details")
     except Exception:
+        try:
+            _logger.exception("health readiness check failed")
+        except Exception:
+            pass
         status = "degraded"
         model_id = ""
         backend = settings.MODEL_BACKEND or ""
@@ -245,11 +249,13 @@ async def health_check(request: Request):
         details=detail,
     )
 
+    payload = resp.model_dump()
+
     if status != "ok":
         # Use standardized error envelope for degraded state
         raise_http_error(503, "service_degraded", "active runtime is not available")
 
-    return resp
+    return payload
 
 
 @public_router.get("/health/liveness", operation_id="liveness", tags=["Public"])

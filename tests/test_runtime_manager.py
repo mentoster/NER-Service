@@ -143,9 +143,10 @@ async def test_default_factory_wires_real_onnx_runtime(monkeypatch, tmp_path):
 
     monkeypatch.setattr('app.model.onnx_runtime.OnnxRuntime', DummyOnnxRuntime, raising=False)
 
-    labels = ["B-TYPE", "I-TYPE", "O"]
+    # include a legacy label variant to ensure normalization happens
+    labels = ["TYPE", "I-TYPE", "O"]
     rt = runtime_manager._default_runtime_factory('onnx', str(tmp_path), labels)
 
     assert isinstance(rt, DummyOnnxRuntime)
     assert created.get('model_dir') == str(tmp_path)
-    assert created.get('labels') == labels
+    assert created.get('labels') == ["B-TYPE", "I-TYPE", "O"]

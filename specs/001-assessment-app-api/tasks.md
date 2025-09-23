@@ -13,7 +13,7 @@
 - [X] T003 [P] Configure pytest markers for runtime integration tests in pytest.ini
 
 ## Phase 3.2: Tests First (TDD) ⚠️ MUST COMPLETE BEFORE 3.3
-**CRITICAL: These tests MUST be written and MUST FAIL before ANY implementation**
+### CRITICAL: These tests MUST be written and MUST FAIL before ANY implementation
 
 ### BIO Format Tests
 - [X] T004 [P] Contract test POST /api/predict BIO response format in tests/test_public_api.py

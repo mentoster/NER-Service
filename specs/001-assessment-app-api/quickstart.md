@@ -19,4 +19,4 @@ curl -X POST "http://localhost:8080/api/predict" \
 ## Success Criteria
 - Service returns 200 instead of 503
 - Entities use BIO format
-- Response time <1000ms
+- End-to-end HTTP latency (p95) under 1000ms during local smoke test

@@ -75,7 +75,7 @@ def test_session_creation_applies_threading_options(monkeypatch, tmp_path):
 
     _make_fake_onnxruntime(monkeypatch, capture_so=capture)
 
-    rt = OnnxRuntime(model_dir=model_dir, labels=[label.value for label in Label])
+    rt = OnnxRuntime(model_dir=model_dir, labels=Label.bio_values())
     asyncio.run(rt.load_session())
 
     so = capture.get("so")
@@ -85,16 +85,18 @@ def test_session_creation_applies_threading_options(monkeypatch, tmp_path):
 
 
 def test_predict_returns_tokenlabels(monkeypatch, tmp_path):
+    labels = Label.bio_values()
+
     # session.run returns a flat list of label ids (one id per token)
     def fake_run(_output_names, _input_feed):
         # For MVP tokenization produces a single token spanning whole text,
-        # so return a single id pointing to "B-TYPE" (index 0)
-        return [0]
+        # so return the id pointing to "B-TYPE"
+        return [labels.index("B-TYPE")]
 
     model_dir = _make_model_dir(tmp_path)
     _make_fake_onnxruntime(monkeypatch, session_run=fake_run)
 
-    rt = OnnxRuntime(model_dir=model_dir, labels=[label.value for label in Label])
+    rt = OnnxRuntime(model_dir=model_dir, labels=labels)
     asyncio.run(rt.load_session())
 
     tokens = asyncio.run(rt.predict("hello", timeout_ms=1000))
@@ -110,7 +112,7 @@ def test_predict_timeout_raises_InferenceTimeout(monkeypatch, tmp_path):
     model_dir = _make_model_dir(tmp_path)
     _make_fake_onnxruntime(monkeypatch, session_run=lambda _output, _input: [0])
 
-    rt = OnnxRuntime(model_dir=model_dir, labels=[label.value for label in Label])
+    rt = OnnxRuntime(model_dir=model_dir, labels=Label.bio_values())
     asyncio.run(rt.load_session())
 
     # Replace the synchronous runner with a slow function to trigger timeout
@@ -149,7 +151,7 @@ def test_predict_maps_bio_labels(monkeypatch, tmp_path):
     model_dir = _make_model_dir(tmp_path)
     _make_fake_onnxruntime(monkeypatch, session_run=fake_run)
 
-    labels = [label.value for label in Label]
+    labels = Label.bio_values()
     rt = OnnxRuntime(model_dir=model_dir, labels=labels)
     asyncio.run(rt.load_session())
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -217,6 +218,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         return activation_info
 
+    async def _run_activation(app: FastAPI) -> Dict[str, Any]:
+        activation_info = await _activate_default_runtime(app)
+        app.state.runtime_activation = activation_info
+        app.state.runtime_activation_errors = list(activation_info.get("errors", []))
+        app.state.runtime_activation_initialized = True
+        return activation_info
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         nonlocal settings
@@ -231,8 +239,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             try:
                 health_mod.set_start_time(_start_time, time.monotonic())
             except Exception:
-                health_mod.START_TS = _start_time
-                health_mod.START_MONO = time.monotonic()
+                logger.warning("Failed to initialize health module timing")
+                health_mod = None
         except Exception:
             health_mod = None
 
@@ -248,9 +256,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             except Exception:
                 pass
 
-        activation_info = await _activate_default_runtime(app)
-        app.state.runtime_activation = activation_info
-        app.state.runtime_activation_errors = list(activation_info.get("errors", []))
+        activation_task = getattr(app.state, "runtime_activation_task", None)
+        if activation_task is not None:
+            try:
+                activation_info = await activation_task
+            except Exception as exc:  # pragma: no cover - defensive logging
+                activation_info = {
+                    "model_id": getattr(settings, "DEFAULT_MODEL_ID", None),
+                    "errors": [str(exc)],
+                    "state": "failed",
+                }
+            finally:
+                app.state.runtime_activation_task = None
+        else:
+            activation_info = await _run_activation(app)
 
         activation_state = activation_info.get("state")
         if settings.DEFAULT_MODEL_ID:
@@ -308,6 +327,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Expose the resolved settings on app.state so route handlers and dependencies
     # can prefer the factory-provided Settings instance (useful for tests).
     app.state.settings = settings
+
+    # Seed runtime activation state for tests that inspect app.state before startup.
+    activation_seed: Dict[str, Any] = {"errors": []}
+    model_id = getattr(settings, "DEFAULT_MODEL_ID", None)
+    if model_id:
+        activation_seed["model_id"] = model_id
+        storage_path = getattr(settings, "MODEL_STORAGE_PATH", ".")
+        if _resolve_current_version_dir(storage_path, model_id) is None:
+            activation_seed["state"] = "failed"
+            activation_seed["errors"].append("current_pointer_missing")
+        else:
+            activation_seed["state"] = "warming"
+    else:
+        activation_seed["state"] = "skipped"
+    app.state.runtime_activation = activation_seed
+    app.state.runtime_activation_errors = list(activation_seed.get("errors", []))
+    app.state.runtime_activation_initialized = False
+
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+    if loop and model_id:
+        app.state.runtime_activation_task = loop.create_task(_run_activation(app))
+    else:
+        app.state.runtime_activation_task = None
 
     # Register centralized exception handlers early so validation and router errors
     # are normalized into the standardized error envelope.

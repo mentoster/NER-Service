@@ -50,9 +50,9 @@ def detect_fallback(text: str) -> List[TokenLabel]:
 
     tokens: List[TokenLabel] = []
     for m in _VOLUME_RE.finditer(text):
-        tokens.append(TokenLabel(m.group(0), m.start(), m.end(), Label.B_VOLUME.value))
+        tokens.append(TokenLabel(m.group(0), m.start(), m.end(), Label.B_VOLUME))
     for m in _PERCENT_RE.finditer(text):
-        tokens.append(TokenLabel(m.group(0), m.start(), m.end(), Label.B_PERCENT.value))
+        tokens.append(TokenLabel(m.group(0), m.start(), m.end(), Label.B_PERCENT))
 
     # Deterministic ordering
     tokens.sort(key=lambda t: (t.start, -t.end))

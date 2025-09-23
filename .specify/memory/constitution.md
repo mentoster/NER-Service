@@ -42,6 +42,11 @@ All prediction requests MUST complete within configurable timeout (default 5000m
 
 **Metrics Requirements**: All endpoints expose latency histograms, error rates, and throughput counters. Model performance tracking includes activation time, prediction latency by model ID, and memory usage patterns.
 
+### Loader Safety Guarantees
+- Model bundle extraction MUST prevent path traversal and only write within the designated model storage root.
+- On validation failure, the loader MUST persist `validation.json` alongside the bundle for post-mortem analysis.
+- Runtime activation MUST surface validation artifacts in logs or metrics so operators can triage failures quickly.
+
 ## Production Readiness
 
 Container images MUST include proper health checks, security scanning, and multi-stage builds for minimal attack surface. All persistent data (models, logs) MUST use mounted volumes. Configuration MUST support production overrides via environment variables. Graceful shutdown handling required for in-flight requests.

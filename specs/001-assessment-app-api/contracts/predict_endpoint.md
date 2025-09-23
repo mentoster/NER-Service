@@ -13,5 +13,15 @@ Entity field changes from simple labels to BIO format:
 ]
 ```
 
+## Error Response Example
+```json
+{
+  "error": {
+    "code": "runtime_unavailable",
+    "message": "model runtime is not available"
+  }
+}
+```
+
 ## Performance Requirement
-Response time <1000ms (feature requirement)
+End-to-end HTTP latency (p95) must remain below 1000ms with the default model bundle

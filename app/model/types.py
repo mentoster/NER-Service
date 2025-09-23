@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, List, Optional, Sequence
+from typing import Any, ClassVar, Dict, List, Optional, Sequence
 
 
 class Label(str, Enum):
@@ -14,22 +14,9 @@ class Label(str, Enum):
     I_VOLUME = "I-VOLUME"
     B_PERCENT = "B-PERCENT"
     I_PERCENT = "I-PERCENT"
-    O = "O"  # Outside tag
+    O = "O"  # Outside tag  # noqa: E741
 
-    _LEGACY_TO_BIO = {
-        "TYPE": "B-TYPE",
-        "BRAND": "B-BRAND",
-        "VOLUME": "B-VOLUME",
-        "PERCENT": "B-PERCENT",
-        "BTYPE": "B-TYPE",
-        "ITYPE": "I-TYPE",
-        "BBRAND": "B-BRAND",
-        "IBRAND": "I-BRAND",
-        "BVOLUME": "B-VOLUME",
-        "IVOLUME": "I-VOLUME",
-        "BPERCENT": "B-PERCENT",
-        "IPERCENT": "I-PERCENT",
-    }
+    _LEGACY_TO_BIO: ClassVar[Dict[str, str]]
 
     @classmethod
     def from_value(cls, raw: Any) -> "Label":
@@ -126,3 +113,19 @@ class InferenceResult:
 
 
 __all__ = ["InferenceResult", "Label", "TokenLabel"]
+
+
+Label._LEGACY_TO_BIO = {
+    "TYPE": "B-TYPE",
+    "BRAND": "B-BRAND",
+    "VOLUME": "B-VOLUME",
+    "PERCENT": "B-PERCENT",
+    "BTYPE": "B-TYPE",
+    "ITYPE": "I-TYPE",
+    "BBRAND": "B-BRAND",
+    "IBRAND": "I-BRAND",
+    "BVOLUME": "B-VOLUME",
+    "IVOLUME": "I-VOLUME",
+    "BPERCENT": "B-PERCENT",
+    "IPERCENT": "I-PERCENT",
+}

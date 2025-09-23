@@ -5,7 +5,7 @@
 **Input**: Feature specification from `/specs/[###-feature-name]/spec.md`
 
 ## Execution Flow (/plan command scope)
-```
+```text
 1. Load feature spec from Input path
    → If not found: ERROR "No feature spec at {path}"
 2. Fill Technical Context (scan for NEEDS CLARIFICATION)
@@ -96,10 +96,8 @@
 
 ## Project Structure
 
-## Project Structure
-
 ### Documentation (this feature)
-```
+```text
 specs/[###-feature]/
 ├── plan.md              # This file (/plan command output)
 ├── research.md          # Phase 0 output (/plan command)
@@ -110,7 +108,7 @@ specs/[###-feature]/
 ```
 
 ### Source Code (repository root)
-```
+```text
 # Option 1: Single project (DEFAULT)
 src/
 ├── models/
@@ -155,7 +153,7 @@ ios/ or android/
    - For each integration → patterns task
 
 2. **Generate and dispatch research agents**:
-   ```
+   ```text
    For each unknown in Technical Context:
      Task: "Research {unknown} for {feature context}"
    For each technology choice:
@@ -170,7 +168,8 @@ ios/ or android/
 **Output**: research.md with all NEEDS CLARIFICATION resolved
 
 ## Phase 1: Design & Contracts
-*Prerequisites: research.md complete*
+### Prerequisites
+research.md complete
 
 1. **Extract entities from feature spec** → `data-model.md`:
    - Entity name, fields, relationships
@@ -194,6 +193,7 @@ ios/ or android/
 5. **Update agent file incrementally** (O(1) operation):
    - Run `.specify/scripts/bash/update-agent-context.sh codex`
      **IMPORTANT**: Execute it exactly as specified above. Do not add or remove any arguments.
+     **NOTE**: Confirm the script exists and has execute permissions before running.
    - If exists: Add only NEW tech from current plan
    - Preserve manual additions between markers
    - Update recent changes (keep last 3)
@@ -203,9 +203,9 @@ ios/ or android/
 **Output**: data-model.md, /contracts/*, failing tests, quickstart.md, agent-specific file
 
 ## Phase 2: Task Planning Approach
-*This section describes what the /tasks command will do - DO NOT execute during /plan*
+_This section describes what the /tasks command will do - DO NOT execute during /plan_
 
-**Task Generation Strategy**:
+### Task Generation Strategy
 - Load `.specify/templates/tasks-template.md` as base
 - Generate tasks from Phase 1 design docs (contracts, data model, quickstart)
 - Each contract → contract test task [P]
@@ -213,12 +213,13 @@ ios/ or android/
 - Each user story → integration test task
 - Implementation tasks to make tests pass
 
-**Ordering Strategy**:
+### Ordering Strategy
 - TDD order: Tests before implementation
 - Dependency order: Models before services before UI
 - Mark [P] for parallel execution (independent files)
 
-**Estimated Output**: 25-30 numbered, ordered tasks in tasks.md
+### Estimated Output
+- 25-30 numbered, ordered tasks in tasks.md
 
 **IMPORTANT**: This phase is executed by the /tasks command, NOT by /plan
 
@@ -256,4 +257,4 @@ ios/ or android/
 - [ ] Complexity deviations documented
 
 ---
-*Based on Constitution v2.1.1 - See `/memory/constitution.md`*
+*Based on Constitution v2.1.1 — See `.specify/memory/constitution.md`*

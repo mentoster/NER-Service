@@ -234,9 +234,9 @@ class HFRuntime(BaseRuntime):
                 continue
             label_idx = int(pred_indices[idx])
             label_name = self._labels[label_idx] if 0 <= label_idx < len(self._labels) else "O"
-            # Map to Label enum if possible, else default to O
+            # Map to Label enum by BIO value; default to outside tag on failure
             try:
-                label_enum = Label[label_name]
+                label_enum = Label(label_name)
             except Exception:
                 label_enum = Label.O
             # extract substring for convenience (Unicode-safe)

@@ -21,30 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-from app.model.types import Label
-
-# Public dataclasses
-@dataclass(frozen=True)
-class TokenLabel:
-    """
-    Represents a single token with its label and character offsets.
-
-    Attributes:
-        text: token text (for convenience; not used to compute offsets)
-        start: start char index (inclusive)
-        end: end char index (exclusive)
-        label: BIO label from :class:`app.model.types.Label`
-    """
-
-    text: str
-    start: int
-    end: int
-    label: Label
-
-    def __post_init__(self) -> None:
-        if self.start < 0 or self.end < self.start:
-            raise ValueError(f"Invalid offsets: start={self.start}, end={self.end}")
-        object.__setattr__(self, "label", Label.from_value(self.label))
+from app.model.types import Label, TokenLabel
 
 
 @dataclass(frozen=True)
@@ -60,7 +37,7 @@ class Span:
 
     start_index: int
     end_index: int
-    entity: str
+    entity: Label | str
 
 
 # Internal constants for priority comparisons (based on base label)
@@ -89,8 +66,6 @@ def _can_merge(current_end: int, next_start: int, source_text: Optional[str]) ->
     if current_end < 0 or next_start > len(source_text) or current_end >= next_start:
         return False
     gap = source_text[current_end:next_start]
-    if not gap:
-        return False
     if gap.isspace():
         return True
     return all(not ch.isalnum() for ch in gap)
@@ -133,7 +108,6 @@ def merge_token_labels(token_labels: List[TokenLabel], source_text: Optional[str
     for tok in filtered:
         label = tok.label
         base = label.base
-        prefix = label.prefix
 
         if current is None:
             span_label = label if label.is_begin() or label is Label.O else Label.from_value(f"B-{base}")
@@ -246,4 +220,4 @@ def token_labels_to_spans(token_labels: List[TokenLabel], source_text: Optional[
 # Note: token offsets must match the source_text's character indices (Unicode-aware).
 
 
-__all__ = ["TokenLabel", "Span", "merge_token_labels", "resolve_overlaps", "token_labels_to_spans"]
+__all__ = ["Span", "TokenLabel", "merge_token_labels", "resolve_overlaps", "token_labels_to_spans"]

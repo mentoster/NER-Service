@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import os
 import threading
 import time
@@ -44,6 +45,10 @@ def _sanitize_labels(labels: Sequence[str]) -> List[str]:
             sanitized.append(Label.from_value(raw).value)
         except Exception:
             # Unknown labels are ignored; downstream runtime will validate
+            try:
+                _logger.debug("dropping unknown label", extra={"label": str(raw)})
+            except Exception:
+                pass
             continue
     return sanitized or list(Label.bio_values())
 
@@ -193,16 +198,19 @@ async def _run_warmup_and_activate(model_id: str, version_dir: str, backend: str
         # Warmup loop
         # Use a short canonical sample to warm model
         sample = "warmup"
+        predict_fn = getattr(new_runtime, "predict", None)
         for i in range(warmup_queries):
             try:
-                coro = new_runtime.predict(sample, timeout_ms)
-                if asyncio.iscoroutine(coro):
-                    await coro
+                if predict_fn is None:
+                    raise InferenceError("runtime missing predict()")
+
+                if inspect.iscoroutinefunction(predict_fn):
+                    await predict_fn(sample, timeout_ms)
                 else:
-                    # in case implementation is sync
-                    # run in thread executor to avoid blocking loop
-                    loop = asyncio.get_running_loop()
-                    await loop.run_in_executor(None, lambda: coro)
+                    result = await asyncio.to_thread(predict_fn, sample, timeout_ms)
+                    if inspect.isawaitable(result):
+                        # Fallback: await coroutine objects returned from sync call
+                        await asyncio.wait_for(result, timeout=timeout_ms / 1000.0)
             except InferenceTimeout:
                 msg = f"warmup timeout on attempt {i+1}"
                 errors.append(msg)
@@ -347,6 +355,14 @@ async def wait_for_activation(model_id: str, timeout: Optional[float] = 10.0) ->
             task = _states.get(model_id, {}).get("task")
         if isinstance(task, asyncio.Task):
             try:
+                cur_loop = asyncio.get_running_loop()
+                task_loop = getattr(task, "get_loop", None)
+                if callable(task_loop) and task_loop() is not cur_loop:
+                    if timeout is not None and time.time() > deadline:
+                        return get_model_status(model_id)
+                    await asyncio.sleep(0.05)
+                    continue
+
                 remaining = max(0.0, deadline - time.time())
                 await asyncio.wait_for(task, timeout=remaining)
             except asyncio.TimeoutError:

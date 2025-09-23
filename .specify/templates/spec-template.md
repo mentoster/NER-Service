@@ -6,7 +6,7 @@
 **Input**: User description: "$ARGUMENTS"
 
 ## Execution Flow (main)
-```
+```text
 1. Parse user description from Input
    → If empty: ERROR "No feature description provided"
 2. Extract key concepts from description
@@ -85,7 +85,7 @@ When creating this spec from a user prompt:
 ---
 
 ## Review & Acceptance Checklist
-*GATE: Automated checks run during main() execution*
+#### Gate: Automated checks run during main() execution
 
 ### Content Quality
 - [ ] No implementation details (languages, frameworks, APIs)
@@ -103,7 +103,7 @@ When creating this spec from a user prompt:
 ---
 
 ## Execution Status
-*Updated by main() during processing*
+#### Updated by main() during processing
 
 - [ ] User description parsed
 - [ ] Key concepts extracted

@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001  # Intentional Cyrillic/emoji test data
 from app.model.postprocess import TokenLabel, Span, token_labels_to_spans, merge_token_labels, resolve_overlaps
 import pytest
 

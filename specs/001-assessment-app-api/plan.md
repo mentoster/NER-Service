@@ -5,7 +5,7 @@
 **Input**: Feature specification from `/home/mentoster/github/NER-Service/specs/001-assessment-app-api/spec.md`
 
 ## Execution Flow (/plan command scope)
-```
+```text
 1. Load feature spec from Input path
    → If not found: ERROR "No feature spec at {path}"
 2. Fill Technical Context (scan for NEEDS CLARIFICATION)
@@ -96,10 +96,8 @@ Fix critical runtime activation and BIO schema compliance issues preventing the 
 
 ## Project Structure
 
-## Project Structure
-
 ### Documentation (this feature)
-```
+```text
 specs/001-assessment-app-api/
 ├── plan.md              # This file (/plan command output)
 ├── research.md          # Phase 0 output (/plan command)
@@ -110,7 +108,7 @@ specs/001-assessment-app-api/
 ```
 
 ### Source Code (repository root)
-```
+```text
 # Existing FastAPI Application Structure
 app/
 ├── api/                 # API Layer
@@ -141,7 +139,7 @@ tests/
    - For each integration → patterns task
 
 2. **Generate and dispatch research agents**:
-   ```
+   ```text
    For each unknown in Technical Context:
      Task: "Research {unknown} for {feature context}"
    For each technology choice:
@@ -156,7 +154,8 @@ tests/
 **Output**: research.md with all NEEDS CLARIFICATION resolved
 
 ## Phase 1: Design & Contracts
-*Prerequisites: research.md complete*
+### Prerequisites
+research.md complete
 
 1. **Extract entities from feature spec** → `data-model.md`:
    - Entity name, fields, relationships
@@ -189,29 +188,9 @@ tests/
 **Output**: data-model.md, /contracts/*, failing tests, quickstart.md, agent-specific file
 
 ## Phase 2: Task Planning Approach
-*This section describes what the /tasks command will do - DO NOT execute during /plan*
+_This section describes what the /tasks command will do - DO NOT execute during /plan_
 
-**Task Generation Strategy**:
-- Load `.specify/templates/tasks-template.md` as base
-- Generate tasks from Phase 1 design docs (contracts, data model, quickstart)
-- Each contract → contract test task [P]
-- Each entity → model creation task [P]
-- Each user story → integration test task
-- Implementation tasks to make tests pass
-
-**Ordering Strategy**:
-- TDD order: Tests before implementation
-- Dependency order: Models before services before UI
-- Mark [P] for parallel execution (independent files)
-
-**Estimated Output**: 25-30 numbered, ordered tasks in tasks.md
-
-**IMPORTANT**: This phase is executed by the /tasks command, NOT by /plan
-
-## Phase 2: Task Planning Approach
-*This section describes what the /tasks command will do - DO NOT execute during /plan*
-
-**Task Generation Strategy**:
+### Task Generation Strategy
 - Load `.specify/templates/tasks-template.md` as base
 - Generate tasks based on the three core fixes required:
   1. Runtime factory integration tasks [P]
@@ -221,13 +200,13 @@ tests/
 - Integration test tasks for end-to-end functionality
 - Performance validation tasks for 1000ms budget
 
-**Ordering Strategy**:
+### Ordering Strategy
 - TDD order: Tests before implementation for each fix area
 - Dependency order: BIO format (isolated) → Runtime factory → Startup integration
 - Mark [P] for parallel execution when tasks affect different files
 - Sequential execution when tasks modify same components
 
-**Estimated Task Breakdown**:
+### Estimated Task Breakdown
 - Setup and test infrastructure: 3-4 tasks
 - BIO format implementation: 4-5 tasks (types, schemas, postprocess, tests)
 - Runtime factory fixes: 3-4 tasks (factory, integration, tests)
@@ -235,7 +214,7 @@ tests/
 - Integration and validation: 4-5 tasks (end-to-end tests, performance)
 - **Total**: 17-22 numbered, ordered tasks in tasks.md
 
-**Risk Mitigation in Task Planning**:
+### Risk Mitigation in Task Planning
 - Isolated BIO format tasks first to reduce integration complexity
 - Comprehensive test coverage before each implementation phase
 - Incremental validation steps to catch issues early
@@ -282,4 +261,4 @@ tests/
 - [x] Complexity deviations documented (none required)
 
 ---
-*Based on Constitution v2.1.1 - See `/memory/constitution.md`*
+*Based on Constitution v2.1.1 — See `.specify/memory/constitution.md`*

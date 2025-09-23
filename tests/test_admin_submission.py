@@ -10,7 +10,7 @@ from app.model.types import TokenLabel, Label
 
 
 @pytest.mark.asyncio
-async def test_submission_happy_path_streams_csv(monkeypatch):
+async def test_submission_happy_path_streams_csv():
     settings = Settings()
     settings.ADMIN_API_KEY = "secret"
     app = create_app(settings)
@@ -29,19 +29,35 @@ async def test_submission_happy_path_streams_csv(monkeypatch):
                 return [TokenLabel(text="йогурт", start=0, end=6, label=Label.B_BRAND)]
             return [TokenLabel(text=text, start=0, end=len(text), label=Label.O)]
 
-    monkeypatch.setattr(runtime_manager, "get_active_runtime", lambda: SimpleFake())
+    previous_factory = runtime_manager._runtime_factory
+    simple_runtime = SimpleFake()
+    runtime_manager.set_runtime_factory(lambda *_args, **_kwargs: simple_runtime)
+    with runtime_manager._lock:
+        prev_runtime = runtime_manager._active_runtime
+        prev_model_id = runtime_manager._active_model_id
+        prev_backend = runtime_manager._active_backend
+        runtime_manager._active_runtime = simple_runtime
+        runtime_manager._active_model_id = simple_runtime.model_id
+        runtime_manager._active_backend = simple_runtime.backend
 
     csv_bytes = "id;search_query\n1;молоко 1л\n2;йогурт 0.5л\n".encode("utf-8")
     headers = {"x-api-key": "secret"}
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver", headers=headers) as client:
-        r = await client.post("/api/admin/submission", files={"file": ("input.csv", csv_bytes, "text/csv")})
-        assert r.status_code == 200
-        assert "content-disposition" in {k.lower(): v for k, v in r.headers.items()}
-        body = r.content.decode("utf-8")
-        # should contain two rows plus header
-        assert "1;" in body and "2;" in body
-        # predictions should include entity names in BIO format
-        assert "B-TYPE" in body and "B-BRAND" in body
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver", headers=headers) as client:
+            r = await client.post("/api/admin/submission", files={"file": ("input.csv", csv_bytes, "text/csv")})
+            assert r.status_code == 200
+            assert "content-disposition" in {k.lower(): v for k, v in r.headers.items()}
+            body = r.content.decode("utf-8")
+            # should contain two rows plus header
+            assert "1;" in body and "2;" in body
+            # predictions should include entity names in BIO format
+            assert "B-TYPE" in body and "B-BRAND" in body
+    finally:
+        runtime_manager.set_runtime_factory(previous_factory)
+        with runtime_manager._lock:
+            runtime_manager._active_runtime = prev_runtime
+            runtime_manager._active_model_id = prev_model_id
+            runtime_manager._active_backend = prev_backend
 
 
 @pytest.mark.asyncio
@@ -64,7 +80,7 @@ async def test_submission_invalid_schema_returns_400_and_example():
 
 
 @pytest.mark.asyncio
-async def test_submission_handles_timeouts_and_records_errors(monkeypatch):
+async def test_submission_handles_timeouts_and_records_errors():
     settings = Settings()
     settings.ADMIN_API_KEY = "secret"
     # Set a tiny predict timeout for the app settings used by the route
@@ -73,17 +89,32 @@ async def test_submission_handles_timeouts_and_records_errors(monkeypatch):
 
     # Use built-in FakeRuntime with high latency to trigger InferenceTimeout
     slow = FakeRuntime(name="slow", latency_ms=200, ready=True, model_id="m-timeout", backend="fake")
-    monkeypatch.setattr(runtime_manager, "get_active_runtime", lambda: slow)
+    previous_factory = runtime_manager._runtime_factory
+    runtime_manager.set_runtime_factory(lambda *_args, **_kwargs: slow)
+    with runtime_manager._lock:
+        prev_runtime = runtime_manager._active_runtime
+        prev_model_id = runtime_manager._active_model_id
+        prev_backend = runtime_manager._active_backend
+        runtime_manager._active_runtime = slow
+        runtime_manager._active_model_id = slow.model_id
+        runtime_manager._active_backend = slow.backend
 
     csv_bytes = "id;search_query\n1;slow query\n".encode("utf-8")
     headers = {"x-api-key": "secret"}
     # Ensure the app state has the settings instance so route reads the PREDICT_TIMEOUT_MS
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver", headers=headers) as client:
-        r = await client.post("/api/admin/submission", files={"file": ("input.csv", csv_bytes, "text/csv")})
-        assert r.status_code == 200
-        text = r.content.decode("utf-8")
-        # The per-row error column should indicate a timeout
-        assert "predict_timeout" in text or "inference_failed" in text
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver", headers=headers) as client:
+            r = await client.post("/api/admin/submission", files={"file": ("input.csv", csv_bytes, "text/csv")})
+            assert r.status_code == 200
+            text = r.content.decode("utf-8")
+            # The per-row error column should indicate a timeout
+            assert "predict_timeout" in text or "inference_failed" in text
+    finally:
+        runtime_manager.set_runtime_factory(previous_factory)
+        with runtime_manager._lock:
+            runtime_manager._active_runtime = prev_runtime
+            runtime_manager._active_model_id = prev_model_id
+            runtime_manager._active_backend = prev_backend
 
 
 @pytest.mark.asyncio

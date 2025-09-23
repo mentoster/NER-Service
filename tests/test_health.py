@@ -1,3 +1,4 @@
+import copy
 import json
 import time
 
@@ -11,17 +12,42 @@ import app.model.runtime_manager as runtime_manager
 from app.core import health
 
 
+@pytest.fixture(autouse=True)
+def _reset_runtime_state():
+    original_factory = runtime_manager._runtime_factory
+    with runtime_manager._lock:
+        original_runtime = runtime_manager._active_runtime
+        original_model_id = runtime_manager._active_model_id
+        original_backend = runtime_manager._active_backend
+        original_states = copy.deepcopy(runtime_manager._states)
+        runtime_manager._active_runtime = None
+        runtime_manager._active_model_id = None
+        runtime_manager._active_backend = None
+        runtime_manager._states = {}
+    yield
+    runtime_manager.set_runtime_factory(original_factory)
+    with runtime_manager._lock:
+        runtime_manager._active_runtime = original_runtime
+        runtime_manager._active_model_id = original_model_id
+        runtime_manager._active_backend = original_backend
+        runtime_manager._states = original_states
+
+
 @pytest.fixture
-def settings():
+def settings(monkeypatch):
     s = get_settings()
     # ensure regex fallback enabled for tests by default
     s.ENABLE_REGEX_FALLBACK = True
+    monkeypatch.setattr("app.core.settings.get_settings", lambda: s)
     return s
 
 
 @pytest.mark.asyncio
-async def test_health_no_runtime_returns_degraded_503(settings, monkeypatch):
-    monkeypatch.setattr(runtime_manager, "get_active_runtime", lambda: None)
+async def test_health_no_runtime_returns_degraded_503(settings):
+    with runtime_manager._lock:
+        runtime_manager._active_runtime = None
+        runtime_manager._active_model_id = None
+        runtime_manager._active_backend = None
     app = create_app(settings)
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client:
@@ -32,9 +58,13 @@ async def test_health_no_runtime_returns_degraded_503(settings, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_health_with_ready_runtime_returns_ok_and_uptime(settings, monkeypatch):
+async def test_health_with_ready_runtime_returns_ok_and_uptime(settings):
     fake_ready = FakeRuntime(name="fake-ready", ready=True, model_id="m1", backend="onnx")
-    monkeypatch.setattr(runtime_manager, "get_active_runtime", lambda: fake_ready)
+    runtime_manager.set_runtime_factory(lambda *_args, **_kwargs: fake_ready)
+    with runtime_manager._lock:
+        runtime_manager._active_runtime = fake_ready
+        runtime_manager._active_model_id = fake_ready.model_id
+        runtime_manager._active_backend = fake_ready.backend
     app = create_app(settings)
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client:
@@ -107,7 +137,7 @@ async def test_startup_triggers_model_activation(settings, monkeypatch, tmp_path
         })
         return {'accepted': True, 'state': 'warming'}
 
-    async def fake_wait(model_id, timeout):
+    async def fake_wait(model_id, _timeout):
         return {'state': 'ready', 'model_id': model_id, 'errors': []}
 
     monkeypatch.setattr(runtime_manager, 'activate_model', fake_activate)
@@ -126,9 +156,13 @@ async def test_startup_triggers_model_activation(settings, monkeypatch, tmp_path
 
 @pytest.mark.asyncio
 @pytest.mark.runtime_integration
-async def test_health_reports_runtime_ready_flag(settings, monkeypatch):
+async def test_health_reports_runtime_ready_flag(settings):
     runtime = FakeRuntime(name="ready", ready=True, model_id="bio-default", backend="onnx")
-    monkeypatch.setattr(runtime_manager, "get_active_runtime", lambda: runtime)
+    runtime_manager.set_runtime_factory(lambda *_args, **_kwargs: runtime)
+    with runtime_manager._lock:
+        runtime_manager._active_runtime = runtime
+        runtime_manager._active_model_id = runtime.model_id
+        runtime_manager._active_backend = runtime.backend
 
     app = create_app(settings)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:

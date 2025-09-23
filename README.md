@@ -19,7 +19,7 @@ The Hackathon NER Service is designed for real-time entity extraction with enter
 - **Hot Model Swapping**: Zero-downtime model updates via admin API
 - **Production Ready**: Comprehensive health checks, metrics, and structured JSON logging
 - **Scalable Architecture**: Async-first design with configurable workers
-- **Entity Types**: Supports TYPE, BRAND, VOLUME, and PERCENT entity extraction
+- **Entity Types**: Supports TYPE, BRAND, VOLUME, and PERCENT (responses use BIO tags: B-*/I-*)
 
 ## Features
 

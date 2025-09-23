@@ -192,3 +192,4 @@ def test_default_factory_wires_hf_runtime(monkeypatch, tmp_path):
 
     assert isinstance(runtime, DummyHFRuntime)
     assert captured['model_dir'] == str(tmp_path)
+    assert captured['model_id'] == tmp_path.name

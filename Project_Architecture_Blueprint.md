@@ -266,24 +266,30 @@ class ModelItem(BaseModel):
     uploaded_at: datetime
     notes: Optional[str]
 
-# Model Layer Types (app/model/types.py)
-class TokenLabel(NamedTuple):
+# Model Layer Types (app/model/postprocess.py and app/model/types.py)
+from dataclasses import dataclass
+from enum import Enum
+from typing import Sequence
+
+
+class Label(str, Enum):
+    B_TYPE = "B-TYPE"
+    I_TYPE = "I-TYPE"
+    B_BRAND = "B-BRAND"
+    I_BRAND = "I-BRAND"
+    B_VOLUME = "B-VOLUME"
+    I_VOLUME = "I-VOLUME"
+    B_PERCENT = "B-PERCENT"
+    I_PERCENT = "I-PERCENT"
+    O = "O"
+
+
+@dataclass(frozen=True)
+class TokenLabel:
     text: str
     start: int        # Character index (inclusive)
     end: int          # Character index (exclusive)
-    label: Label      # BIO or entity label
-
-Label = Literal[
-    "B-TYPE",
-    "I-TYPE",
-    "B-BRAND",
-    "I-BRAND",
-    "B-VOLUME",
-    "I-VOLUME",
-    "B-PERCENT",
-    "I-PERCENT",
-    "O",
-]
+    label: Label      # BIO label (normalized via Label.from_value at runtime)
 ```
 
 ### Data Flow Patterns
