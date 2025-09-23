@@ -24,9 +24,9 @@ def test_predict_request_valid_and_too_long(monkeypatch):
 
 
 def test_span_serialization_and_enum_enforcement():
-    s = schemas.Span.model_validate({"start_index": 0, "end_index": 3, "entity": "BRAND"})
+    s = schemas.Span.model_validate({"start_index": 0, "end_index": 3, "entity": "B-BRAND"})
     dumped = s.model_dump()
-    assert dumped["entity"] == "BRAND"
+    assert dumped["entity"] == "B-BRAND"
     assert dumped["start_index"] == 0
     assert dumped["end_index"] == 3
     with pytest.raises(ValidationError):
@@ -44,7 +44,7 @@ def test_error_envelope_shape_and_compatibility():
 
 
 def test_test_predict_response_serialization():
-    span = schemas.Span.model_validate({"start_index": 0, "end_index": 5, "entity": "TYPE"})
+    span = schemas.Span.model_validate({"start_index": 0, "end_index": 5, "entity": "B-TYPE"})
     resp = schemas.TestPredictResponse.model_validate(
         {"spans": [span.model_dump()], "latency_ms": 12.3, "model_id": "m1", "backend": "onnx"}
     )

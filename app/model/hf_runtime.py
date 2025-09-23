@@ -5,7 +5,7 @@ Minimal HuggingFace / PyTorch runtime implementation for NER (HFRuntime).
 
 Expected model bundle layout (relative to model_dir):
 - manifest.json           # optional, may contain "seq_len" or "max_seq_len"
-- labels.json             # JSON array of label names, e.g. ["TYPE","BRAND","VOLUME","PERCENT","O"]
+- labels.json             # JSON array of label names, e.g. ["B-TYPE","I-TYPE", ..., "O"]
 - tokenizer/              # HF tokenizer folder (fast tokenizer recommended)
 - hf/                     # HF model folder (weights/config) for AutoModelForTokenClassification
 
@@ -234,9 +234,9 @@ class HFRuntime(BaseRuntime):
                 continue
             label_idx = int(pred_indices[idx])
             label_name = self._labels[label_idx] if 0 <= label_idx < len(self._labels) else "O"
-            # Map to Label enum if possible, else default to O
+            # Map to Label enum by BIO value; default to outside tag on failure
             try:
-                label_enum = Label[label_name]
+                label_enum = Label(label_name)
             except Exception:
                 label_enum = Label.O
             # extract substring for convenience (Unicode-safe)

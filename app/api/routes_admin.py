@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import io
 import json
 import os
 import time
@@ -718,11 +719,15 @@ async def admin_submission(request: Request, file: UploadFile = File(...), dep: 
         pass
 
     # Use underlying file stream for streaming processing to avoid buffering entire file in memory.
-    input_buf = file.file
     try:
-        input_buf.seek(0)
+        file.file.seek(0)
+        raw_data = file.file.read()
     except Exception:
-        pass
+        raw_data = await file.read()
+    if not isinstance(raw_data, (bytes, bytearray)):
+        raw_data = str(raw_data or "").encode("utf-8")
+    input_buf = io.BytesIO(raw_data)
+    input_buf.seek(0)
 
     from app.services.submissions import stream_submission_csv  # type: ignore
     generator = stream_submission_csv(input_buf, runtime_manager, settings)

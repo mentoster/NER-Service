@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 from datetime import datetime
-from enum import Enum
 from typing import List, Optional, Literal
 
 from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
+from app.model.types import Label
 
 from app.core.settings import get_settings
 
@@ -17,13 +17,6 @@ def _get_max_input_len() -> int:
     except Exception:
         # Fallback for tests/import-time when settings may not be fully configured
         return 4096
-
-
-class EntityType(str, Enum):
-    TYPE = "TYPE"
-    BRAND = "BRAND"
-    VOLUME = "VOLUME"
-    PERCENT = "PERCENT"
 
 
 class PredictRequest(BaseModel):
@@ -62,12 +55,12 @@ class Span(BaseModel):
     Single entity span with character indices (end_index is exclusive).
     """
     model_config = ConfigDict(
-        json_schema_extra={"example": {"start_index": 0, "end_index": 12, "entity": "VOLUME"}}
+        json_schema_extra={"example": {"start_index": 0, "end_index": 12, "entity": "B-VOLUME"}}
     )
 
     start_index: int = Field(..., ge=0, description="Inclusive start index (characters)")
     end_index: int = Field(..., gt=0, description="Exclusive end index (characters)")
-    entity: EntityType = Field(..., description="Entity kind")
+    entity: Label = Field(..., description="Entity tag in BIO format")
 
     @field_validator("end_index")
     @classmethod
@@ -82,22 +75,27 @@ class Span(BaseModel):
         return self
 
 
+
 class HealthResponse(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
                 "status": "ok",
+                "runtime_ready": True,
                 "model_id": "model-v1",
                 "backend": "onnx",
                 "uptime_s": 12.34,
+                "details": None,
             }
         }
     )
 
     status: Literal["ok", "degraded"]
+    runtime_ready: bool = Field(..., description="Whether the active runtime is ready for inference")
     model_id: Optional[str] = None
     backend: Optional[str] = None
     uptime_s: float = Field(..., ge=0.0)
+    details: Optional[str] = Field(None, description="Optional readiness detail code")
 
 
 class AdminLoginRequest(BaseModel):
@@ -169,11 +167,11 @@ class TestPredictResponse(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "spans": [{"start_index": 0, "end_index": 6, "entity": "TYPE"}],
+                "spans": [{"start_index": 0, "end_index": 6, "entity": "B-TYPE"}],
                 "latency_ms": 12.3,
                 "model_id": "model-abc",
                 "backend": "onnx",
-                "debug": {"token_labels": [{"text": "молоко", "start": 0, "end": 6, "label": "TYPE"}], "token_count": 1},
+                "debug": {"token_labels": [{"text": "молоко", "start": 0, "end": 6, "label": "B-TYPE"}], "token_count": 1},
             }
         }
     )
@@ -206,7 +204,6 @@ __all__ = [
     "ActivateRequest",
     "AdminLoginRequest",
     "AdminMeResponse",
-    "EntityType",
     "ErrorEnvelope",
     "HealthResponse",
     "ModelItem",

@@ -19,7 +19,7 @@ The Hackathon NER Service is designed for real-time entity extraction with enter
 - **Hot Model Swapping**: Zero-downtime model updates via admin API
 - **Production Ready**: Comprehensive health checks, metrics, and structured JSON logging
 - **Scalable Architecture**: Async-first design with configurable workers
-- **Entity Types**: Supports TYPE, BRAND, VOLUME, and PERCENT entity extraction
+- **Entity Types**: Supports TYPE, BRAND, VOLUME, and PERCENT (responses use BIO tags: B-*/I-*)
 
 ## Features
 
@@ -85,17 +85,17 @@ curl -X POST "http://localhost:8080/api/predict" \
   {
     "start_index": 0,
     "end_index": 21,
-    "entity": "TYPE"
+    "entity": "B-TYPE"
   },
   {
     "start_index": 22,
     "end_index": 24,
-    "entity": "VOLUME"
+    "entity": "B-VOLUME"
   },
   {
     "start_index": 34,
     "end_index": 47,
-    "entity": "BRAND"
+    "entity": "B-BRAND"
   }
 ]
 ```

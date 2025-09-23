@@ -4,7 +4,20 @@ Minimal ONNX Runtime (MVP) implementation.
 Integration notes and usage:
 - Bundle layout: model_dir/onnx/*.onnx, labels.json, manifest.json
 - Example:
-    runtime = OnnxRuntime(model_dir="models/myid/sha", labels=["TYPE","BRAND","VOLUME","PERCENT","O"])
+    runtime = OnnxRuntime(
+        model_dir="models/myid/sha",
+        labels=[
+            "B-TYPE",
+            "I-TYPE",
+            "B-BRAND",
+            "I-BRAND",
+            "B-VOLUME",
+            "I-VOLUME",
+            "B-PERCENT",
+            "I-PERCENT",
+            "O",
+        ],
+    )
     await runtime.load_session()
     tokens = await runtime.predict("спрей 1 л", timeout_ms=5000)
 
@@ -42,7 +55,6 @@ class OnnxRuntime(BaseRuntime):
         self._session = None
         self.ready = False
         self._max_seq_len = None  # try to read from manifest
-        self._last_input_text: Optional[str] = None
 
     @property
     def labels(self) -> Sequence[str]:
@@ -140,7 +152,6 @@ class OnnxRuntime(BaseRuntime):
         # Minimal tokenizer fallback: single token spanning entire text
         offsets: List[Tuple[int, int]] = [(0, len(text))]
         prepared_inputs: Dict[str, Any] = {"text": text, "offsets": offsets}
-        # store input text for mapping stage
         try:
             task = asyncio.to_thread(self._run_inference_sync, prepared_inputs)
             raw = await asyncio.wait_for(task, timeout=timeout_ms / 1000.0)
@@ -166,7 +177,12 @@ class OnnxRuntime(BaseRuntime):
         # session.run signature: run(output_names, input_feed)
         return self._session.run(None, feed)
 
-    def _map_outputs_to_tokenlabels(self, raw_outputs: Any, offsets: List[Tuple[int, int]]) -> List[TokenLabel]:
+    def _map_outputs_to_tokenlabels(
+        self,
+        raw_outputs: Any,
+        offsets: List[Tuple[int, int]],
+        text: str,
+    ) -> List[TokenLabel]:
         """
         Accepts several raw formats:
         - list/tuple of label ids (ints) length == len(offsets)
@@ -205,16 +221,12 @@ class OnnxRuntime(BaseRuntime):
                 label_str = labels_seq[int(idx)]
             except Exception:
                 label_str = "O"
-            # Map to Label enum if possible
+            # Map to Label enum by BIO value and default to outside tag
             try:
-                label_enum = Label[label_str]
+                label_enum = Label(label_str)
             except Exception:
-                # fallback to value-based lookup
-                try:
-                    label_enum = Label(label_str)
-                except Exception:
-                    label_enum = Label.O
-            txt = "" if start >= end else (self._last_input_text[start:end] if self._last_input_text is not None else "")
+                label_enum = Label.O
+            txt = "" if start >= end else text[start:end]
             # Build TokenLabel from app.model.types
             results.append(TokenLabel(text=txt, start=start, end=end, label=label_enum))
 

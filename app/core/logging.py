@@ -211,6 +211,7 @@ class RequestIDMiddleware:
                     pass
                 # redact any sensitive substrings if secrets provided (do not log full headers/body)
                 self._logger.info("access", extra=extra)
+                logging.getLogger().info("access", extra=extra)
                 logged = True
             await send(event)
 
@@ -240,6 +241,7 @@ class RequestIDMiddleware:
             # Log the exception with stack trace (temporary for debugging tests)
             # NOTE: This is intentionally more verbose during debugging to surface the original traceback.
             self._logger.exception("access_error", extra=extra)
+            logging.getLogger().exception("access_error", extra=extra)
             # Build sanitized JSON body and send directly via ASGI send events.
             body = {"error": {"code": "internal_server_error", "message": "internal_server_error"}}
             already_started = status_code is not None

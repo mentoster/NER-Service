@@ -9,6 +9,7 @@ import pytest
 from app.core.settings import Settings
 import app.core.settings as settings_mod
 from app.model.runtime import FakeRuntime, InferenceError
+from app.model.types import Label
 from app.model.loader import (
     store_zip,
     extract,
@@ -104,7 +105,7 @@ def test_validate_smoke_inference_failure(tmp_path, monkeypatch):
     (version_dir / "hf").mkdir(parents=True)
     (version_dir / "tokenizer").mkdir(parents=True)
     # correct labels but we'll force runtime to fail
-    labels = ["TYPE", "BRAND", "VOLUME", "PERCENT"]
+    labels = [label.value for label in Label if label is not Label.O]
     (version_dir / "labels.json").write_text(json.dumps(labels), encoding="utf-8")
     (version_dir / "manifest.json").write_text(json.dumps({"model_id": "m", "backend": "hf"}), encoding="utf-8")
     (version_dir / "config.json").write_text(json.dumps({}), encoding="utf-8")
@@ -124,7 +125,7 @@ def test_full_happy_path(tmp_path, monkeypatch):
     monkeypatch.setattr(settings_mod, "get_settings", lambda: _make_settings(tmp_path))
 
     # Build a minimal valid zip for onnx backend
-    labels = ["TYPE", "BRAND", "VOLUME", "PERCENT"]
+    labels = [label.value for label in Label if label is not Label.O]
     manifest = {"model_id": "best", "backend": "onnx", "entry": {"onnx": "onnx/model.onnx"}}
     files = {
         "manifest.json": json.dumps(manifest),

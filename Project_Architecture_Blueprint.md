@@ -255,7 +255,7 @@ class PredictRequest(BaseModel):
 class Span(BaseModel):
     start_index: int
     end_index: int    # Exclusive
-    entity: Literal["TYPE", "BRAND", "VOLUME", "PERCENT"]
+    entity: Literal["B-TYPE", "I-TYPE", "B-BRAND", "I-BRAND", "B-VOLUME", "I-VOLUME", "B-PERCENT", "I-PERCENT"]
 
 class ModelItem(BaseModel):
     id: str
@@ -266,14 +266,30 @@ class ModelItem(BaseModel):
     uploaded_at: datetime
     notes: Optional[str]
 
-# Model Layer Types (app/model/types.py)
-class TokenLabel(NamedTuple):
+# Model Layer Types (app/model/postprocess.py and app/model/types.py)
+from dataclasses import dataclass
+from enum import Enum
+from typing import Sequence
+
+
+class Label(str, Enum):
+    B_TYPE = "B-TYPE"
+    I_TYPE = "I-TYPE"
+    B_BRAND = "B-BRAND"
+    I_BRAND = "I-BRAND"
+    B_VOLUME = "B-VOLUME"
+    I_VOLUME = "I-VOLUME"
+    B_PERCENT = "B-PERCENT"
+    I_PERCENT = "I-PERCENT"
+    O = "O"
+
+
+@dataclass(frozen=True)
+class TokenLabel:
     text: str
     start: int        # Character index (inclusive)
     end: int          # Character index (exclusive)
-    label: Label      # BIO or entity label
-
-Label = Literal["TYPE", "BRAND", "VOLUME", "PERCENT", "O"]
+    label: Label      # BIO label (normalized via Label.from_value at runtime)
 ```
 
 ### Data Flow Patterns
@@ -299,7 +315,7 @@ sequenceDiagram
     Postprocess->>Postprocess: Resolve overlaps
     Postprocess->>Postprocess: Apply regex fallback
     Postprocess-->>API: List[Span]
-    API-->>Client: [{"start_index": 0, "end_index": 6, "entity": "TYPE"}]
+    API-->>Client: [{"start_index": 0, "end_index": 6, "entity": "B-TYPE"}]
 ```
 
 ## 5. Architectural Layers and Dependencies

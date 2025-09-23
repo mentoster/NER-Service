@@ -102,7 +102,13 @@ def readiness_check(runtime_manager: Optional[Any] = None) -> Dict[str, Optional
         runtime_manager = None  # type: ignore
 
     # Default degraded response
-    out = {"status": "degraded", "model_id": None, "backend": None, "details": "no_active_runtime"}
+    out = {
+        "status": "degraded",
+        "model_id": None,
+        "backend": None,
+        "details": "no_active_runtime",
+        "runtime_ready": False,
+    }
 
     try:
         if runtime_manager is None:
@@ -116,7 +122,13 @@ def readiness_check(runtime_manager: Optional[Any] = None) -> Dict[str, Optional
         runtime = get_active()
     except Exception:
         # Any error consulting runtime_manager -> degraded with sanitized detail
-        return {"status": "degraded", "model_id": None, "backend": None, "details": "runtime_check_failed"}
+        return {
+            "status": "degraded",
+            "model_id": None,
+            "backend": None,
+            "details": "runtime_check_failed",
+            "runtime_ready": False,
+        }
 
     if runtime is None:
         return out
@@ -140,6 +152,18 @@ def readiness_check(runtime_manager: Optional[Any] = None) -> Dict[str, Optional
         backend = None
 
     if not ready:
-        return {"status": "degraded", "model_id": model_id, "backend": backend, "details": "runtime_not_ready"}
+        return {
+            "status": "degraded",
+            "model_id": model_id,
+            "backend": backend,
+            "details": "runtime_not_ready",
+            "runtime_ready": False,
+        }
 
-    return {"status": "ok", "model_id": model_id, "backend": backend, "details": None}
+    return {
+        "status": "ok",
+        "model_id": model_id,
+        "backend": backend,
+        "details": None,
+        "runtime_ready": True,
+    }
