@@ -18,6 +18,7 @@ from app.core.logging import get_logger
 from app.core.settings import get_settings
 from app.model.runtime import BaseRuntime, InferenceError, InferenceTimeout, RuntimeNotReady
 from app.model.types import Label
+from app.model import runtime_manager
 
 _logger = get_logger(__name__)
 
@@ -415,4 +416,19 @@ def validate(version_dir: str, runtime_factory: Callable[[str, Sequence[str]], B
     except Exception:
         _logger.exception("failed to write validation.json", extra={"version_dir": version_dir})
 
-    return ValidationResult(model_id=model_id, checksum=checksum, validated=validated, errors=errors)
+    result = ValidationResult(model_id=model_id, checksum=checksum, validated=validated, errors=errors)
+
+    return result
+
+
+# Convenience helper: enqueue activation of a model version using the RuntimeManager.
+def enqueue_activation(model_id: str, version_dir: str, backend: str, labels: Sequence[str]) -> dict:
+    """
+    Convenience wrapper used by admin endpoints/loaders to request activation.
+    Returns runtime_manager.activate_model(...) result which is immediate accepted response.
+    """
+    try:
+        return runtime_manager.activate_model(model_id, version_dir, backend, labels)
+    except Exception as exc:
+        _logger.exception("failed to enqueue activation", extra={"model_id": model_id, "version_dir": version_dir})
+        return {"accepted": False, "state": "failed", "errors": [str(exc)]}

@@ -36,7 +36,7 @@ class PredictRequest(BaseModel):
 
     model_config = ConfigDict(
         json_schema_extra={
-            "example": {"input": "Диван кожаный 2-местный 180см бренд X 10% скидка 0.5л"}
+            "example": {"input": "яблочный сок 1.5 л 4%"}
         }
     )
 
@@ -63,7 +63,7 @@ class Span(BaseModel):
     Single entity span with character indices (end_index is exclusive).
     """
     model_config = ConfigDict(
-        json_schema_extra={"example": {"start_index": 0, "end_index": 5, "entity": "BRAND"}}
+        json_schema_extra={"example": {"start_index": 0, "end_index": 12, "entity": "VOLUME"}}
     )
 
     start_index: int = Field(..., ge=0, description="Inclusive start index (characters)")
@@ -82,9 +82,9 @@ class HealthResponse(BaseModel):
         json_schema_extra={
             "example": {
                 "status": "ok",
-                "model_id": "model-abc-123",
+                "model_id": "model-v1",
                 "backend": "onnx",
-                "uptime_s": 1234.5,
+                "uptime_s": 12.34,
             }
         }
     )
@@ -109,7 +109,7 @@ class ModelItem(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "id": "model-abc",
+                "id": "model-v1",
                 "backend": "onnx",
                 "size": 12345678,
                 "checksum": "sha256:deadbeef",
@@ -130,7 +130,7 @@ class ModelItem(BaseModel):
 
 
 class ActivateRequest(BaseModel):
-    model_config = ConfigDict(json_schema_extra={"example": {"model_id": "model-abc"}})
+    model_config = ConfigDict(json_schema_extra={"example": {"model_id": "model-v1"}})
     model_id: str
 
 
@@ -168,6 +168,7 @@ class TestPredictResponse(BaseModel):
                 "latency_ms": 12.3,
                 "model_id": "model-abc",
                 "backend": "onnx",
+                "debug": {"token_labels": [{"text": "молоко", "start": 0, "end": 6, "label": "TYPE"}], "token_count": 1},
             }
         }
     )
@@ -176,6 +177,7 @@ class TestPredictResponse(BaseModel):
     latency_ms: float = Field(..., ge=0.0)
     model_id: Optional[str] = None
     backend: Optional[Literal["onnx", "hf"]] = None
+    debug: Optional[dict] = None
 
 
 class ErrorInfo(BaseModel):
@@ -189,6 +191,9 @@ class ErrorEnvelope(BaseModel):
     model_config = ConfigDict(json_schema_extra={"example": {"error": {"code": "err", "message": "msg"}}})
     error: ErrorInfo
 
+
+# Small example used by admin submission docs (OpenAPI-friendly string example)
+SUBMISSION_CSV_EXAMPLE = "id;search_query\n1;молоко 1л\n2;йогурт 0.5л\n"
 
 # Export names
 __all__ = [

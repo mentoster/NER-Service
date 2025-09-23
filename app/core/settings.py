@@ -1,0 +1,128 @@
+"""Application settings loaded from environment (.env supported)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import List, Optional
+
+from dotenv import load_dotenv
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings
+
+# Load .env if present (does not override existing environment variables)
+load_dotenv()
+
+
+class Settings(BaseSettings):
+    "Typed application settings with safe defaults where appropriate."
+
+    # network
+    PORT: int = Field(8080, ge=1, le=65535)
+    WORKERS: int = Field(1, ge=1)
+
+    # security/admin
+    ADMIN_API_KEY: Optional[str] = None
+    # Secret used for signing session cookies (optional; falls back to ADMIN_API_KEY when not provided)
+    SECRET_KEY: Optional[str] = None
+    # Login rate limit (attempts per minute per IP)
+    RATE_LIMIT_LOGIN_PER_MIN: int = Field(5, ge=1)
+
+    # session
+    SESSION_TTL_H: int = Field(24, ge=1)
+
+    # CORS origins: comma-separated env var supported
+    ALLOWED_ORIGINS: List[str] = Field(default_factory=list)
+    # Whether CORS should allow credentials (cookie-based admin sessions)
+    ALLOW_CORS_CREDENTIALS: bool = Field(False)
+
+    # model storage / backend
+    MODEL_STORAGE_PATH: str = Field("/app/models")
+    DEFAULT_MODEL_ID: Optional[str] = None
+    # Directory where JSONL/rotated logs are stored (used by admin logs endpoint)
+    LOG_DIR: str = Field(".")
+    MODEL_BACKEND: str = Field("onnx")
+
+    # runtime limits
+    MAX_INPUT_LEN: int = Field(4096, ge=1)
+    PREDICT_TIMEOUT_MS: int = Field(5000, ge=1)
+    MAX_UPLOAD_MB: int = Field(100, ge=1)
+
+    # logging / observability
+    LOG_LEVEL: str = Field("INFO")
+    ENABLE_PROMETHEUS: bool = Field(False)
+    # Toggle to enable interactive OpenAPI docs (Swagger UI / ReDoc). Default false for safety.
+    ENABLE_OPENAPI_UI: bool = Field(False)
+
+    class Config:
+        env_prefix = ""
+        case_sensitive = True
+
+    @field_validator("ALLOWED_ORIGINS", mode="before")
+    @classmethod
+    def _parse_allowed_origins(cls, v):
+        """
+        Accept either a list or a comma-separated string in the env var.
+        Examples:
+          ALLOWED_ORIGINS="https://a.com,https://b.com"
+        """
+        if v is None:
+            return []
+        if isinstance(v, str):
+            parts = [p.strip() for p in v.split(",") if p.strip()]
+            return parts
+        return v
+
+    @field_validator("MODEL_BACKEND", mode="before")
+    @classmethod
+    def _normalize_backend(cls, v):
+        if v is None:
+            return "onnx"
+        return str(v).lower()
+
+    @field_validator("LOG_LEVEL", mode="before")
+    @classmethod
+    def _normalize_loglevel(cls, v):
+        if v is None:
+            return "INFO"
+        return str(v).upper()
+
+    def validate_runtime(self) -> None:
+        """
+        Additional runtime sanity checks not covered by Field validators.
+        Raise ValueError on invalid config.
+        """
+        if self.MAX_UPLOAD_MB <= 0:
+            raise ValueError("MAX_UPLOAD_MB must be > 0")
+        if self.PREDICT_TIMEOUT_MS <= 0:
+            raise ValueError("PREDICT_TIMEOUT_MS must be > 0")
+        if self.SESSION_TTL_H <= 0:
+            raise ValueError("SESSION_TTL_H must be > 0")
+        if self.WORKERS <= 0:
+            raise ValueError("WORKERS must be > 0")
+
+    @property
+    def as_dict(self) -> dict:
+        """Return dict representation suitable for logging (redacts secrets)."""
+        d = self.model_dump()
+        if d.get("ADMIN_API_KEY"):
+            d["ADMIN_API_KEY"] = "REDACTED"
+        return d
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """
+    Construct Settings and run additional validations.
+
+    This is cached to ensure a single settings instance across the process.
+    """
+    try:
+        s = Settings()
+        s.validate_runtime()
+        return s
+    except Exception as exc:
+        # Raise RuntimeError to cause fail-fast behavior on startup
+        raise RuntimeError(f"Configuration validation failed: {exc}") from exc
+
+
+__all__ = ["Settings", "get_settings"]
