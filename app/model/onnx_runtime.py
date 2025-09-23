@@ -141,8 +141,6 @@ class OnnxRuntime(BaseRuntime):
         offsets: List[Tuple[int, int]] = [(0, len(text))]
         prepared_inputs: Dict[str, Any] = {"text": text, "offsets": offsets}
         # store input text for mapping stage
-        self._last_input_text = text
-
         try:
             task = asyncio.to_thread(self._run_inference_sync, prepared_inputs)
             raw = await asyncio.wait_for(task, timeout=timeout_ms / 1000.0)
@@ -153,7 +151,7 @@ class OnnxRuntime(BaseRuntime):
 
         # map raw outputs to TokenLabel list
         try:
-            toks = self._map_outputs_to_tokenlabels(raw, offsets)
+            toks = self._map_outputs_to_tokenlabels(raw, offsets, text)
             return toks
         except Exception as e:
             raise InferenceError("Failed to map ONNX outputs") from e
