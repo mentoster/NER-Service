@@ -387,6 +387,8 @@ def model_status(model_id: str, dep: None = Depends(auth_mod.require_admin)):
     st = runtime_manager.get_model_status(model_id)
     # Normalize state values to allowed literals in schema
     state = st.get("state") or "failed"
+    if state not in {"ready", "warming", "failed"}:
+        state = "failed"
     errors = st.get("errors") or []
     activated_at = st.get("activated_at")
     return {"state": state, "errors": errors, "activated_at": activated_at}
