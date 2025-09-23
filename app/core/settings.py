@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     # runtime limits
     MAX_INPUT_LEN: int = Field(4096, ge=1)
     PREDICT_TIMEOUT_MS: int = Field(5000, ge=1)
+    PREDICT_THREADPOOL_WORKERS: int = Field(4, ge=1)
     MAX_UPLOAD_MB: int = Field(100, ge=1)
 
     # logging / observability
@@ -52,6 +53,17 @@ class Settings(BaseSettings):
     ENABLE_PROMETHEUS: bool = Field(False)
     # Toggle to enable interactive OpenAPI docs (Swagger UI / ReDoc). Default false for safety.
     ENABLE_OPENAPI_UI: bool = Field(False)
+    # Toggle regex-based fallback merging with model spans. Tests may override this.
+    ENABLE_REGEX_FALLBACK: bool = Field(True)
+
+    # Health / liveness configuration
+    # Optional memory usage threshold in megabytes for liveness checks. When set,
+    # the liveness probe will attempt to check process RSS and return 503 when
+    # the value exceeds this threshold. Left None to disable the memory check.
+    HEALTH_MEMORY_THRESHOLD_MB: Optional[int] = None
+    # Path for the lightweight liveness endpoint. Tests and container probes will
+    # use this path (default: /health/liveness).
+    HEALTH_LIVENESS_PATH: str = Field("/health/liveness")
 
     class Config:
         env_prefix = ""

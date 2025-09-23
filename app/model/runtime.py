@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import abc
 import asyncio
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional, Sequence
 
 from app.model.types import TokenLabel, InferenceResult, Label
@@ -20,6 +22,50 @@ class InferenceTimeout(Exception):
 class InferenceError(Exception):
     """Raised for non-timeout runtime errors during inference."""
     pass
+
+
+# Threadpool helper for offloading synchronous, CPU-bound predict implementations.
+# The pool is created lazily based on app settings to avoid heavy startup costs.
+_threadpool: ThreadPoolExecutor | None = None
+_threadpool_lock = threading.Lock()
+
+
+def _get_threadpool() -> ThreadPoolExecutor | None:
+    """
+    Lazily construct a ThreadPoolExecutor when PREDICT_THREADPOOL_WORKERS is configured.
+    Return None to indicate usage of asyncio.to_thread (default) when unset.
+    """
+    global _threadpool
+    if _threadpool is not None:
+        return _threadpool
+    try:
+        # Import settings lazily to avoid import-time cycles
+        from app.core.settings import get_settings
+
+        settings = get_settings()
+        workers = getattr(settings, "PREDICT_THREADPOOL_WORKERS", None)
+        if workers:
+            with _threadpool_lock:
+                if _threadpool is None:
+                    _threadpool = ThreadPoolExecutor(max_workers=int(workers))
+            return _threadpool
+    except Exception:
+        # Best-effort: fall back to None and use asyncio.to_thread
+        return None
+    return None
+
+
+async def run_in_executor(func, /, *args, **kwargs):
+    """
+    Async helper that runs a synchronous callable in a configured threadpool (if set)
+    or via asyncio.to_thread otherwise. Returns the function result.
+    """
+    executor = _get_threadpool()
+    if executor is None:
+        # Prefer asyncio.to_thread when no explicit executor configured.
+        return await asyncio.to_thread(func, *args, **kwargs)
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(executor, lambda: func(*args, **kwargs))
 
 
 class BaseRuntime(abc.ABC):

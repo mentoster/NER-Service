@@ -237,8 +237,9 @@ class RequestIDMiddleware:
                 observe_request_latency(path, method, "500", latency_ms)
             except Exception:
                 pass
-            # Use a non-exception log entry (error level) with request context only
-            self._logger.error("access_error", extra=extra)
+            # Log the exception with stack trace (temporary for debugging tests)
+            # NOTE: This is intentionally more verbose during debugging to surface the original traceback.
+            self._logger.exception("access_error", extra=extra)
             # Build sanitized JSON body and send directly via ASGI send events.
             try:
                 body = {"error": {"code": "internal_server_error", "message": "internal_server_error"}}

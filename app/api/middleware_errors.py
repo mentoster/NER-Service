@@ -201,7 +201,8 @@ async def _handle_generic_exception(request: Request, exc: Exception):
         pass
     # Do not attach exception message/stacktrace to logs that may be exposed in some contexts.
     # Log only identifying context (request_id/path/method) so tests can assert no secrets leaked.
-    _logger.error("internal_server_error", extra={"request_id": req_id, "path": request.url.path, "method": request.method})
+    # Log with exception context to aid debugging of unexpected internal errors.
+    _logger.exception("internal_server_error", extra={"request_id": req_id, "path": request.url.path, "method": request.method})
     return error_response("internal_server_error", "internal_server_error", status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 

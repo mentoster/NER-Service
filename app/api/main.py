@@ -161,6 +161,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         nonlocal settings
         global _start_time, _ready
         _start_time = time.time()
+
+        # Align health module start markers to the application startup time so
+        # health.get_uptime_s() reflects uptime since app start (use monotonic to
+        # avoid clock jumps). Keep imports local to avoid heavy import-time cost.
+        try:
+            from app.core import health as health_mod  # local import
+            health_mod.START_TS = _start_time
+            health_mod.START_MONO = time.monotonic()
+        except Exception:
+            # Best-effort: do not fail startup on health module adjustments.
+            pass
+
+        # Initialize uptime metric if metrics subsystem is available.
+        try:
+            # metrics_core is imported in the outer scope earlier in create_app
+            if "metrics_core" in locals() and metrics_core is not None:
+                try:
+                    # Use health_mod if available, otherwise import helper
+                    try:
+                        uptime_val = health_mod.get_uptime_s()
+                    except Exception:
+                        from app.core import health as _h
+                        uptime_val = _h.get_uptime_s()
+                    metrics_core.set_process_uptime(uptime_val)
+                except Exception:
+                    # metrics updates must not block startup
+                    pass
+        except Exception:
+            pass
+
         # Mark as ready for the scaffold MVP. In real implementations, readiness
         # would depend on model/backend/resources being healthy.
         _ready = True

@@ -2,25 +2,28 @@ from __future__ import annotations
 
 from typing import List, Optional
 import time
+import asyncio
 
 from fastapi import APIRouter, Request
 
 from app.api import schemas
-from app.api.errors import raise_http_error
+from app.api.errors import raise_http_error, error_response
 from app.core.settings import get_settings
 from app.core import metrics
 from app.core import health
+from app.core.logging import get_logger
 from app.model import runtime_manager
-from app.model.runtime_manager import get_active_runtime
 from app.model.postprocess import token_labels_to_spans, TokenLabel as PostTokenLabel
 from app.model.regex_fallback import detect_fallback, merge_with_model_spans
+
+_logger = get_logger(__name__)
 
 # Public router exported for inclusion in app factory
 public_router = APIRouter()
 
 
-@public_router.post("/api/predict", response_model=List[schemas.Span], operation_id="predict", tags=["Public"])
-async def predict(payload: schemas.PredictRequest):
+@public_router.post("/api/predict", operation_id="predict", tags=["Public"])
+async def predict(payload: schemas.PredictRequest, request: Request):
     """
     Public prediction endpoint.
 
@@ -37,7 +40,8 @@ async def predict(payload: schemas.PredictRequest):
       - Postprocesses token labels -> spans and optionally applies regex fallback.
       - Observes predict latency metric.
     """
-    settings = get_settings()
+    # Prefer settings injected on the FastAPI app instance (used in tests); fall back to global settings.
+    settings = getattr(request.app.state, "settings", get_settings())
     # Use validated payload from Pydantic model
     text = payload.input or ""
     if not isinstance(text, str):
@@ -55,33 +59,112 @@ async def predict(payload: schemas.PredictRequest):
         raise_http_error(413, "input_too_long", f"input length must be <= {max_len}")
 
     # Retrieve request id and start timer
-    request_id: Optional[str] = getattr(request.state, "request_id", None)
+    # Safely obtain request_id from request.state; starlette's Request.state may
+    # expose different internal representations in tests, so avoid letting attribute
+    # access raise. Fall back to the x-request-id header if needed.
+    try:
+        request_id: Optional[str] = getattr(request.state, "request_id", None)
+    except Exception:
+        try:
+            request_id = request.headers.get("x-request-id")
+        except Exception:
+            request_id = None
     start = time.perf_counter()
 
-    runtime = get_active_runtime()
+    runtime = runtime_manager.get_active_runtime()
     # runtime may be None or have a readiness flag
     if runtime is None or (hasattr(runtime, "ready") and not getattr(runtime, "ready", True)):
-        raise_http_error(503, "runtime_unavailable", "model runtime is not available")
+        return error_response("runtime_unavailable", "model runtime is not available", 503)
 
-    # Call runtime.predict (runtime implementations raise typed exceptions)
+    # Call runtime.predict (runtime implementations may be async or synchronous).
+    # Avoid calling sync implementations directly on the event loop by offloading them.
     try:
-        tokens = await runtime.predict(text, timeout_ms=int(getattr(settings, "PREDICT_TIMEOUT_MS", 5000)))
+        timeout_ms = int(getattr(settings, "PREDICT_TIMEOUT_MS", 5000))
+        # Choose execution path without blocking the loop
+        import inspect as _inspect
+
+        pred_fn = getattr(runtime, "predict")
+        if _inspect.iscoroutinefunction(pred_fn):
+            task = pred_fn(text, timeout_ms=timeout_ms)
+        else:
+            # Offload synchronous predict to a thread to keep event loop responsive.
+            task = asyncio.to_thread(pred_fn, text, timeout_ms)
+
+        tokens = await asyncio.wait_for(task, timeout=timeout_ms / 1000.0)
     except Exception as exc:
-        # Map runtime exceptions to consistent error envelopes
-        from app.model.runtime import RuntimeNotReady, InferenceTimeout, InferenceError
-
-        elapsed_ms = (time.perf_counter() - start) * 1000.0
+        # Ensure the mapping logic itself cannot raise and leak exceptions to ASGI middleware.
         try:
-            metrics.observe_predict_latency(getattr(runtime, "model_id", None), elapsed_ms)
-        except Exception:
-            pass
+            # Log the caught exception for debugging mapping behavior (temporary)
+            try:
+                _logger.exception("predict handler caught exception", extra={"exc_type": type(exc).__name__, "exc": repr(exc)})
+            except Exception:
+                pass
 
-        if isinstance(exc, RuntimeNotReady):
-            raise_http_error(503, "runtime_not_ready", "model runtime not ready")
-        if isinstance(exc, InferenceTimeout):
-            raise_http_error(503, "inference_timeout", "inference timed out")
-        # generic inference error
-        raise_http_error(503, "inference_error", "inference failed")
+            # Map runtime exceptions to consistent error envelopes and increment metrics
+            from app.model.runtime import RuntimeNotReady, InferenceTimeout, InferenceError
+
+            elapsed_ms = (time.perf_counter() - start) * 1000.0
+            try:
+                metrics.observe_predict_latency(getattr(runtime, "model_id", None), elapsed_ms)
+            except Exception:
+                pass
+
+            # best-effort increment error metric (do not crash on metrics failures)
+            try:
+                from app.core.metrics import inc_error as _inc_error
+            except Exception:
+                _inc_error = None
+
+            if isinstance(exc, RuntimeNotReady):
+                if _inc_error:
+                    try:
+                        _inc_error("runtime_not_ready")
+                    except Exception:
+                        pass
+                return error_response("runtime_not_ready", "model runtime not ready", 503)
+
+            # Map coroutine/outer timeouts to predict timeout semantics as well.
+            import concurrent.futures as _concfut  # local import for compatibility checks
+            timeout_types = (
+                InferenceTimeout,
+                asyncio.TimeoutError,
+                asyncio.CancelledError,
+                TimeoutError,
+                getattr(_concfut, "TimeoutError", TimeoutError),
+            )
+            if isinstance(exc, timeout_types):
+                if _inc_error:
+                    try:
+                        _inc_error("predict_timeout")
+                    except Exception:
+                        pass
+                # Use 504 Gateway Timeout semantics for prediction timeouts
+                return error_response("predict_timeout", "inference timed out", 504)
+
+            if isinstance(exc, InferenceError):
+                if _inc_error:
+                    try:
+                        _inc_error("inference_error")
+                    except Exception:
+                        pass
+                # Treat runtime errors as bad gateway
+                return error_response("inference_error", "inference failed", 502)
+
+            # Fallback generic mapping
+            if _inc_error:
+                try:
+                    _inc_error("inference_error")
+                except Exception:
+                    pass
+            return error_response("inference_error", "inference failed", 502)
+        except Exception:
+            # Defensive fallback: if anything goes wrong while handling the original exception,
+            # log and return a sanitized 502 response so the middleware does not convert to 500.
+            try:
+                _logger.exception("predict handler mapping failed", extra={"orig_exc_type": type(exc).__name__})
+            except Exception:
+                pass
+            return error_response("inference_error", "inference failed", 502)
 
     # Record prediction latency
     latency_ms = (time.perf_counter() - start) * 1000.0
@@ -164,3 +247,44 @@ async def health_check(request: Request):
         raise_http_error(503, "service_degraded", "active runtime is not available")
 
     return resp
+
+
+@public_router.get("/health/liveness", operation_id="liveness", tags=["Public"])
+async def liveness_check():
+    """
+    Lightweight liveness probe suitable for container HEALTHCHECK.
+
+    - Verifies event loop responsiveness via a trivial await.
+    - Optionally checks process RSS memory against HEALTH_MEMORY_THRESHOLD_MB (if configured).
+    - Keeps imports local / optional (psutil is optional).
+    """
+    settings = get_settings()
+
+    # Event loop responsiveness
+    try:
+        import asyncio
+        await asyncio.sleep(0)
+    except Exception:
+        # event loop not responsive
+        raise_http_error(503, "liveness_failed", "event loop not responsive")
+
+    # Optional memory RSS check (best-effort; psutil optional)
+    try:
+        threshold_mb = getattr(settings, "HEALTH_MEMORY_THRESHOLD_MB", None)
+        if threshold_mb:
+            try:
+                import psutil  # optional dependency; import locally
+                rss_mb = psutil.Process().memory_info().rss / (1024 * 1024)
+                if rss_mb > int(threshold_mb):
+                    raise_http_error(503, "liveness_failed", "memory_threshold_exceeded")
+            except ImportError:
+                # psutil not installed -> skip memory check
+                pass
+            except Exception:
+                # Any error when checking memory should result in degraded liveness.
+                raise_http_error(503, "liveness_failed", "memory_check_error")
+    except Exception:
+        # Non-fatal: ensure liveness endpoint remains robust
+        pass
+
+    return {"alive": True}

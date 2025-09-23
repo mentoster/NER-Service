@@ -68,6 +68,29 @@ def get_active_runtime() -> Optional[BaseRuntime]:
         return _active_runtime
 
 
+def current_runtime_info() -> Optional[dict]:
+    """
+    Convenience accessor returning a small dict describing the current runtime or None.
+
+    Returned dict example:
+      {"model_id": "m1", "backend": "onnx", "state": {"state": "ready", ...}}
+
+    This accessor is intentionally minimal and non-blocking to keep health checks
+    fast and free of heavy introspection.
+    """
+    with _lock:
+        if _active_runtime is None:
+            return None
+        model_id = _active_model_id
+        backend = _active_backend
+        # Provide per-model status if available (best-effort).
+        try:
+            status = get_model_status(model_id) if model_id else None
+        except Exception:
+            status = None
+        return {"model_id": model_id, "backend": backend, "state": status}
+
+
 def _set_state(model_id: str, **kwargs) -> None:
     with _lock:
         s = _states.setdefault(model_id, {"state": "idle", "errors": [], "activated_at": None, "task": None})
@@ -292,4 +315,5 @@ __all__ = [
     "get_model_status",
     "wait_for_activation",
     "set_runtime_factory",
+    "current_runtime_info",
 ]
