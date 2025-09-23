@@ -24,8 +24,8 @@ def _write_lines(path: str, lines):
 
 def _write_gz(path: str, lines):
     with gzip.open(path, "wt", encoding="utf-8") as fh:
-        for l in lines:
-            fh.write(l.rstrip("\n") + "\n")
+        for line in lines:
+            fh.write(line.rstrip("\n") + "\n")
 
 
 def test_logs_endpoint_requires_auth(tmp_path):
