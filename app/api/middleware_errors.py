@@ -45,7 +45,7 @@ def _request_id_from(request: Request) -> str | None:
         return None
 
 
-async def _handle_validation_error(request: Request, _exc: Any):
+async def _handle_validation_error(request: Request, exc: Any):
     """
     Map Pydantic/FastAPI validation errors -> 400 validation_error
     """
@@ -54,9 +54,24 @@ async def _handle_validation_error(request: Request, _exc: Any):
         inc_error("validation_error")
     except Exception:
         pass
-    # Sanitize logs: do not include request body or sensitive data; only attach request_id/path/method
-    _logger.info("validation_error", extra={"request_id": req_id, "path": request.url.path, "method": request.method})
-    return error_response("validation_error", "validation_failed", status.HTTP_400_BAD_REQUEST)
+    status_code = status.HTTP_400_BAD_REQUEST
+    code = "validation_error"
+    message = "validation_failed"
+    try:
+        from fastapi.exceptions import RequestValidationError
+
+        if isinstance(exc, RequestValidationError):
+            for err in exc.errors():
+                errmsg = str(err.get("msg", ""))
+                if "input length must be <=" in errmsg:
+                    status_code = status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+                    code = "input_too_long"
+                    message = errmsg
+                    break
+    except Exception:
+        pass
+    _logger.info(code, extra={"request_id": req_id, "path": request.url.path, "method": request.method})
+    return error_response(code, message, status_code)
 
 
 async def _handle_upload_error(request: Request, exc: UploadError):

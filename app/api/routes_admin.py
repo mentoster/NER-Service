@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import asyncio
+import inspect
 import json
 import os
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import List, Optional, Sequence
 
 from fastapi import APIRouter, Response, Depends, Body, Request, UploadFile, File, status
@@ -338,25 +341,31 @@ def activate_model_request(
     model_id = payload.model_id
 
     # Find latest version directory for model_id
-    base = settings.MODEL_STORAGE_PATH
-    model_dir = os.path.join(base, model_id)
-    if not os.path.isdir(model_dir):
+    try:
+        base_path = Path(settings.MODEL_STORAGE_PATH).resolve(strict=False)
+    except FileNotFoundError:
+        raise_http_error(status.HTTP_404_NOT_FOUND, "not_found", "model not found")
+    try:
+        model_path = (base_path / model_id).resolve(strict=False)
+        model_path.relative_to(base_path)
+    except (OSError, ValueError):
+        raise_http_error(status.HTTP_404_NOT_FOUND, "not_found", "model not found")
+    if not model_path.is_dir():
         raise_http_error(status.HTTP_404_NOT_FOUND, "not_found", "model not found")
 
     # Choose latest version directory (skip 'current')
-    candidates = []
-    for entry in os.listdir(model_dir):
-        if entry == "current":
+    candidates: List[Path] = []
+    for entry in model_path.iterdir():
+        if entry.name == "current":
             continue
-        p = os.path.join(model_dir, entry)
-        if os.path.isdir(p):
-            candidates.append(p)
+        if entry.is_dir():
+            candidates.append(entry)
     if not candidates:
         raise_http_error(status.HTTP_404_NOT_FOUND, "not_found", "no versions available for model")
 
     # Pick most recently modified
-    candidates.sort(key=lambda p: os.path.getmtime(p), reverse=True)
-    version_dir = candidates[0]
+    candidates.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    version_dir = str(candidates[0])
 
     # Read manifest/labels to get backend and labels
     manifest = _read_json(os.path.join(version_dir, "manifest.json")) or {}
@@ -452,7 +461,7 @@ def delete_model(
                     pass
                 deleted.append(p)
             # Also remove corresponding archive if present
-            arch = os.path.join(str(base_path), "archives", f"{model_id}-{os.path.basename(p)}.zip")
+            arch = os.path.join(base, "archives", f"{model_id}-{os.path.basename(p)}.zip")
             if os.path.exists(arch):
                 try:
                     os.remove(arch)
@@ -526,11 +535,27 @@ async def admin_test_predict(payload: schemas.TestPredictRequest = Body(...), re
         raise_http_error(503, "runtime_unavailable", "model runtime is not available")
 
     # perform prediction and map runtime errors to consistent envelopes
+    timeout_ms = int(getattr(settings, "PREDICT_TIMEOUT_MS", 5000))
+    timeout_s = timeout_ms / 1000.0
+    predict_fn = getattr(runtime, "predict")
+
+    async def _invoke_predict() -> List:
+        # Support both async and sync predict implementations within a single timeout.
+        if inspect.iscoroutinefunction(predict_fn):
+            return await predict_fn(text, timeout_ms)
+        result = await asyncio.to_thread(predict_fn, text, timeout_ms)
+        if inspect.isawaitable(result):
+            return await result
+        return result
+
     try:
-        tokens = await runtime.predict(text, timeout_ms=int(getattr(settings, "PREDICT_TIMEOUT_MS", 5000)))
+        tokens = await asyncio.wait_for(_invoke_predict(), timeout=timeout_s)
     except Exception as exc:
         # Map runtime exceptions to consistent error envelopes, but use admin-specific error counters
         from app.model.runtime import RuntimeNotReady, InferenceTimeout, InferenceError
+
+        if isinstance(exc, asyncio.TimeoutError):
+            exc = InferenceTimeout("prediction timed out")
         try:
             from app.core import metrics as metrics_core
             # record whatever elapsed we have

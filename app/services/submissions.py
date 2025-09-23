@@ -9,6 +9,7 @@ from typing import AsyncIterator, BinaryIO, Tuple, Optional, List
 
 from app.api.errors import raise_http_error
 from app.model.postprocess import token_labels_to_spans, TokenLabel as PostTokenLabel
+from app.model.types import Label
 from app.core.logging import get_logger
 from app.core import metrics as metrics_core
 
@@ -137,7 +138,7 @@ async def stream_submission_csv(stream: BinaryIO, runtime_manager, settings) -> 
         # Call runtime.predict with timeout
         pred_start = time.perf_counter()
         try:
-            tokens = await runtime.predict(query, timeout_ms=timeout_ms)
+            tokens = await runtime.predict(query, timeout_ms)
             try:
                 elapsed_ms = (time.perf_counter() - pred_start) * 1000.0
                 metrics_core.observe_predict_latency(getattr(runtime, "model_id", None), elapsed_ms)
@@ -171,21 +172,41 @@ async def stream_submission_csv(stream: BinaryIO, runtime_manager, settings) -> 
         post_tokens = []
         for t in tokens:
             lbl = getattr(t, "label", None)
-            if hasattr(lbl, "value"):
-                label_str = lbl.value
+            if isinstance(lbl, Label):
+                label_enum = lbl
+            elif hasattr(lbl, "value"):
+                try:
+                    label_enum = Label(getattr(lbl, "value"))
+                except Exception:
+                    label_enum = Label.O
             else:
-                label_str = str(lbl)
+                label_enum = Label.O
+                if isinstance(lbl, str):
+                    try:
+                        label_enum = Label(lbl)
+                    except Exception:
+                        try:
+                            label_enum = Label[lbl]
+                        except Exception:
+                            label_enum = Label.O
             post_tokens.append(
                 PostTokenLabel(
                     text=getattr(t, "text", ""),
                     start=int(getattr(t, "start", 0)),
                     end=int(getattr(t, "end", 0)),
-                    label=label_str,
+                    label=label_enum,
                 )
             )
 
         spans = token_labels_to_spans(post_tokens, source_text=query)
-        spans_out = [{"start_index": s.start_index, "end_index": s.end_index, "entity": s.entity} for s in spans]
+        spans_out = []
+        for span in spans:
+            entity = span.entity
+            if isinstance(entity, Label):
+                entity_val = entity.value
+            else:
+                entity_val = str(entity)
+            spans_out.append({"start_index": span.start_index, "end_index": span.end_index, "entity": entity_val})
         try:
             pred_json = json.dumps(spans_out, ensure_ascii=False)
         except Exception:

@@ -56,10 +56,10 @@ async def test_submission_invalid_schema_returns_400_and_example(monkeypatch):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver", headers=headers) as client:
         r = await client.post("/api/admin/submission", files={"file": ("input.csv", csv_bytes, "text/csv")})
         assert r.status_code == 400
-        # FastAPI places the error envelope in detail
         body = r.json()
-        assert "detail" in body
-        msg = body["detail"]["error"]["message"]
+        envelope = body.get("detail", body)
+        assert "error" in envelope
+        msg = envelope["error"]["message"]
         assert "example" in msg or "search_query" in msg
 
 

@@ -7,7 +7,6 @@ import time
 from typing import Optional
 
 from fastapi import FastAPI
-from pydantic import BaseModel
 
 from app.core.logging import get_logger, RequestIDMiddleware
 from app.core.settings import Settings, get_settings
@@ -16,13 +15,6 @@ logger = get_logger(__name__)
 
 _start_time: Optional[float] = None
 _ready: bool = True
-
-
-class HealthResponse(BaseModel):
-    status: str
-    model_id: str
-    backend: str
-    uptime_s: float
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -271,8 +263,4 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 # Expose a default app instance for simple `uvicorn app.api.main:app` usage.
 # The provided run command in README uses `create_app` as a factory; exposing
 # `app` as well improves interoperability.
-try:
-    app = create_app()
-except Exception:
-    # If settings validation fails at import time, bubble up a clear message.
-    raise
+app = create_app()

@@ -33,12 +33,16 @@ async def test_predict_empty_whitespace_returns_empty(settings):
 async def test_predict_too_long_returns_413(settings):
     app = create_app(settings)
     # monkeypatch MAX_INPUT_LEN
+    old_len = settings.MAX_INPUT_LEN
     settings.MAX_INPUT_LEN = 5
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
-        r = await client.post("/api/predict", json={"input": "toolong"})
-        assert r.status_code == 413
-        body = r.json()
-        assert "error" in body and "code" in body["error"]
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+            r = await client.post("/api/predict", json={"input": "toolong"})
+            assert r.status_code == 413
+            body = r.json()
+            assert "error" in body and "code" in body["error"]
+    finally:
+        settings.MAX_INPUT_LEN = old_len
 
 
 @pytest.mark.asyncio
