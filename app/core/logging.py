@@ -242,14 +242,14 @@ class RequestIDMiddleware:
             self._logger.exception("access_error", extra=extra)
             # Build sanitized JSON body and send directly via ASGI send events.
             body = {"error": {"code": "internal_server_error", "message": "internal_server_error"}}
-            headers = [(b"content-type", b"application/json")]
-            await send({"type": "http.response.start", "status": 500, "headers": headers})
-            await send(
-                {
-                    "type": "http.response.body",
-                    "body": json.dumps(body, ensure_ascii=False).encode("utf-8"),
-                    "more_body": False,
-                }
-            )
+            already_started = status_code is not None
+            if not already_started:
+                headers = [(b"content-type", b"application/json")]
+                await send({"type": "http.response.start", "status": 500, "headers": headers})
+            await send({
+                "type": "http.response.body",
+                "body": json.dumps(body, ensure_ascii=False).encode("utf-8"),
+                "more_body": False,
+            })
             # Return to complete ASGI response without re-raising the original exception.
             return
