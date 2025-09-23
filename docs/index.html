@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Центр документации</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <style>
+    :root {
+      color-scheme: light;
+    }
+    body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 0; line-height: 1.6; color: #14213d; background: #f6f9fc; }
+    header { background: #0b7285; color: #fff; padding: 2rem 3rem; }
+    header h1 { margin: 0 0 0.5rem 0; font-size: 2rem; }
+    nav ul { list-style: none; padding: 0; margin: 1rem 0 0; display: flex; gap: 1.2rem; flex-wrap: wrap; }
+    nav a { color: #e8fbff; text-decoration: none; font-weight: 600; }
+    nav a:hover { text-decoration: underline; }
+    main { padding: 2.5rem 3rem; max-width: 1100px; margin: 0 auto; }
+    section { background: #fff; border-radius: 10px; padding: 1.8rem; margin-bottom: 1.8rem; box-shadow: 0 18px 36px rgba(15, 23, 42, 0.08); }
+    h2 { color: #0b7285; margin-top: 0; font-size: 1.6rem; }
+    ul li { margin-bottom: 0.45rem; }
+    a.button { display: inline-block; margin-top: 0.75rem; padding: 0.7rem 1.2rem; background: #0b7285; color: #fff; border-radius: 6px; text-decoration: none; font-weight: 600; }
+    a.button:hover { background: #095c6b; }
+    footer { text-align: center; padding: 2rem 1rem; font-size: 0.9rem; color: #4c566a; }
+    code { background: #e6f1ff; padding: 0.15rem 0.35rem; border-radius: 4px; color: #084c7f; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.2rem; }
+    .card { background: #f0fbfd; border: 1px solid #d2eef3; border-radius: 8px; padding: 1rem 1.2rem; }
+    .config-panel { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin: 1rem 0 0; }
+    .config-panel label { font-weight: 600; }
+    .config-panel input { padding: 0.4rem 0.6rem; border-radius: 6px; border: 1px solid #cbd5e1; min-width: 240px; }
+    .config-panel button { padding: 0.6rem 1rem; border: none; background: #0b7285; color: #fff; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    .config-panel button:hover { background: #095c6b; }
+    pre { background: #0f172a; color: #f8fbff; padding: 1rem; border-radius: 8px; overflow: auto; font-size: 0.95rem; }
+    .config-error { background: #ffe0e0; color: #9e1b32; padding: 1rem 1.2rem; margin: 1rem 3rem; border-radius: 8px; border: 1px solid #f5a3a3; }
+    .error-output { color: #ffccd5; }
+    pre code { background: transparent; color: inherit; padding: 0; display: block; white-space: pre; }
+  </style>
+  <script defer src="app.js"></script>
+</head>
+<body data-page="index">
+  <div class="config-error" data-role="config-error" hidden></div>
+  <header>
+    <h1 data-config="projectName">Сервис Hackathon NER</h1>
+    <p data-config="description">Высокопроизводительный сервис именованных сущностей.</p>
+    <nav>
+      <ul>
+        <li><a href="model-upload-guide.html">Загрузка моделей</a></li>
+        <li><a href="backend-engineering-guide.html">Руководство для бекенда</a></li>
+        <li><a href="api-testing-playbook.html">Тестирование API</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main>
+    <section>
+      <h2>Кратко о проекте</h2>
+      <ul>
+        <li>Проект построен на <strong>FastAPI</strong>, использует асинхронный стек Python 3.11 и поддерживает <strong>ONNX Runtime</strong> и <strong>HuggingFace Transformers</strong>.</li>
+        <li>Слои приложения разделены на <code>app/api</code>, <code>app/core</code>, <code>app/model</code> и <code>app/services</code>; тесты находятся в <code>tests/</code>.</li>
+        <li>Ключевые документы: <a data-config-href="documentation.readme">README</a>, <a data-config-href="documentation.architecture">Архитектура</a>, <a data-config-href="documentation.structure">Структура папок</a>.</li>
+      </ul>
+      <a class="button" href="backend-engineering-guide.html">Перейти к архитектуре</a>
+    </section>
+
+    <section>
+      <h2>Кому что читать</h2>
+      <div class="grid">
+        <div class="card">
+          <strong>Дата-сайентистам</strong>
+          <p>Узнайте требования к бандлам и проведите загрузку прямо из браузера.</p>
+          <a class="button" href="model-upload-guide.html">Гид по моделям</a>
+        </div>
+        <div class="card">
+          <strong>Бекенд-разработчикам</strong>
+          <p>Ознакомьтесь с настройками, инструментами и Observability-стеком.</p>
+          <a class="button" href="backend-engineering-guide.html">Гид по разработке</a>
+        </div>
+        <div class="card">
+          <strong>QA / интеграторам</strong>
+          <p>Запускайте тестовые запросы к API и просматривайте ответы без дополнительных утилит.</p>
+          <a class="button" href="api-testing-playbook.html">Гид по тестам</a>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Быстрая проверка доступности API</h2>
+      <p>Укажите адрес сервиса и выполните запрос к эндпойнту <code>/health</code> одной кнопкой.</p>
+      <div class="config-panel">
+        <label for="index-base-url">Базовый URL:</label>
+        <input id="index-base-url" type="url" data-config-value="apiBaseUrl" placeholder="http://localhost:8080">
+        <button id="index-check-health">Проверить /health</button>
+      </div>
+      <pre id="index-health-output">Результаты запроса появятся здесь.</pre>
+    </section>
+
+    <section>
+      <h2>Полезные факты</h2>
+      <ul>
+        <li>Модели хранятся в каталоге <code>MODEL_STORAGE_PATH</code>, активная версия указывает на папку <code>current/</code>.</li>
+        <li>Метрики Prometheus доступны по пути <code>/metrics</code>, логи пишутся в JSON с correlation ID.</li>
+        <li>Тесты используют <code>pytest-asyncio</code> и заглушки через <code>set_runtime_factory()</code>.</li>
+        <li>Настройки берутся из <code>app/core/settings.py</code> и переопределяются через переменные окружения.</li>
+      </ul>
+    </section>
+  </main>
+  <footer>
+    <p>Центр документации • <span data-config="projectName">Сервис Hackathon NER</span></p>
+  </footer>
+</body>
+</html>
