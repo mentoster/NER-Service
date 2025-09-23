@@ -380,8 +380,12 @@ def delete_model(model_id: str, checksum: Optional[str] = None, dep: None = Depe
     Returns 200 on success. If the model/version is active, return 409 Conflict.
     """
     settings = get_settings()
-    base = settings.MODEL_STORAGE_PATH
-    model_dir = os.path.join(base, model_id)
+    from pathlib import Path
+    base_path = Path(settings.MODEL_STORAGE_PATH).resolve()
+    model_dir_path = (base_path / model_id).resolve()
+    if not str(model_dir_path).startswith(str(base_path) + os.sep):
+        raise_http_error(status.HTTP_400_BAD_REQUEST, "invalid_parameter", "invalid model_id")
+    model_dir = str(model_dir_path)
     if not os.path.isdir(model_dir):
         raise_http_error(status.HTTP_404_NOT_FOUND, "not_found", "model not found")
 
