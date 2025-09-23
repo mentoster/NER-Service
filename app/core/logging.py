@@ -1,4 +1,4 @@
-"""JSON logger and RequestID middleware for Pyaterochka NER Service."""
+"""JSON logger and RequestID middleware for Hackathon NER Service."""
 
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ class JsonLogFormatter(logging.Formatter):
             return json.dumps(payload, ensure_ascii=False)
 
 
-def get_logger(name: str = "pyaterochka", level: Optional[int] = None) -> logging.Logger:
+def get_logger(name: str = "Hackathon", level: Optional[int] = None) -> logging.Logger:
     """
     Return a configured logger that emits JSON lines to stdout.
 

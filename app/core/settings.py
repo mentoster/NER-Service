@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import List, Optional
+from typing import List, Optional, Iterable
 
 from dotenv import load_dotenv
 from pydantic import Field, field_validator
@@ -112,13 +112,53 @@ class Settings(BaseSettings):
         if self.WORKERS <= 0:
             raise ValueError("WORKERS must be > 0")
 
+    def sanitized_dict(self, hide_keys: Iterable[str] = None) -> dict:
+        """
+        Return a dict of settings with secret-like keys masked.
+
+        Default behavior:
+        - Always mask ADMIN_API_KEY.
+        - Mask any key containing KEY, SECRET, TOKEN, or PASSWORD.
+        - For string secret values:
+          - If length > 8: show first 2 and last 2 characters with middle replaced by stars
+            e.g. "abxxxxyz" -> "ab****yz"
+          - Otherwise: return "REDACTED"
+
+        This method is intentionally lightweight and defensive (uses model_dump).
+        """
+        d = self.model_dump()
+        hide_keys_set = {k.upper() for k in (hide_keys or []) if k}
+        # Always hide ADMIN_API_KEY and any key matching secret-like substrings.
+        hide_keys_set.add("ADMIN_API_KEY")
+        # Collect keys from current dump that look secret-like
+        for k in list(d.keys()):
+            ku = k.upper()
+            if any(p in ku for p in ("KEY", "SECRET", "TOKEN", "PASSWORD")):
+                hide_keys_set.add(ku)
+
+        def _mask_value(val: object) -> object:
+            if not isinstance(val, str) or val == "":
+                return "REDACTED"
+            if len(val) > 8:
+                # keep first 2 and last 2 chars, mask the rest
+                return val[:2] + ("*" * (len(val) - 4)) + val[-2:]
+            return "REDACTED"
+
+        out: dict = {}
+        for k, v in d.items():
+            if k.upper() in hide_keys_set:
+                try:
+                    out[k] = _mask_value(v)
+                except Exception:
+                    out[k] = "REDACTED"
+            else:
+                out[k] = v
+        return out
+
     @property
     def as_dict(self) -> dict:
-        """Return dict representation suitable for logging (redacts secrets)."""
-        d = self.model_dump()
-        if d.get("ADMIN_API_KEY"):
-            d["ADMIN_API_KEY"] = "REDACTED"
-        return d
+        """Backwards-compatible alias returning a sanitized dict for logging."""
+        return self.sanitized_dict()
 
 
 @lru_cache(maxsize=1)

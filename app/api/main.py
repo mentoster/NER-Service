@@ -48,7 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     redoc_url = "/redoc" if bool(getattr(settings, "ENABLE_OPENAPI_UI", False)) else None
 
     app = FastAPI(
-        title="Pyaterochka NER Service (MVP)",
+        title="Hackathon NER Service (MVP)",
         openapi_url=openapi_url,
         docs_url=docs_url,
         redoc_url=redoc_url,
@@ -167,8 +167,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # avoid clock jumps). Keep imports local to avoid heavy import-time cost.
         try:
             from app.core import health as health_mod  # local import
-            health_mod.START_TS = _start_time
-            health_mod.START_MONO = time.monotonic()
+            # Prefer using the setter to align health module start markers with app startup.
+            try:
+                health_mod.set_start_time(_start_time, time.monotonic())
+            except Exception:
+                # Fallback to direct assignment for older health modules.
+                health_mod.START_TS = _start_time
+                health_mod.START_MONO = time.monotonic()
         except Exception:
             # Best-effort: do not fail startup on health module adjustments.
             pass
@@ -194,9 +199,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Mark as ready for the scaffold MVP. In real implementations, readiness
         # would depend on model/backend/resources being healthy.
         _ready = True
+        # Log sanitized configuration (do NOT include secrets). Provide request_id as None for
+        # startup-time logs so downstream log parsers see a consistent schema.
+        try:
+            cfg = settings.sanitized_dict()
+        except Exception:
+            cfg = {}
         logger.info(
             "startup complete",
-            extra={"model_id": settings.DEFAULT_MODEL_ID or "", "backend": settings.MODEL_BACKEND},
+            extra={
+                "model_id": settings.DEFAULT_MODEL_ID or "",
+                "backend": settings.MODEL_BACKEND,
+                "config": cfg,
+                "request_id": None,
+            },
         )
 
     # Health endpoint is provided by the public router (app.api.routes_public.public_router).
@@ -216,6 +232,42 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception:
             # Do not fail app startup if metrics endpoint wiring fails.
             pass
+
+    # Enhance OpenAPI metadata for key operations (non-invasive; best-effort).
+    try:
+        for route in getattr(app, "routes", []):
+            try:
+                path = getattr(route, "path", None) or getattr(route, "path_format", None)
+                # Predict
+                if path == "/api/predict":
+                    route.tags = ["predict"]
+                    route.summary = "Named-entity prediction"
+                    route.description = "Return named-entity spans for input text."
+                # Health
+                elif path == "/api/health":
+                    route.tags = ["health"]
+                    route.summary = "Service health and active model"
+                    route.description = "Check service readiness and active model status."
+                # Admin area: normalize tag and add friendly summaries for common endpoints
+                elif isinstance(path, str) and path.startswith("/api/admin"):
+                    route.tags = ["admin"]
+                    if path == "/api/admin/models":
+                        route.summary = "List uploaded model bundles"
+                    elif path == "/api/admin/models/upload":
+                        route.summary = "Upload new model archive (zip)"
+                    elif path == "/api/admin/models/activate":
+                        route.summary = "Activate a model version (enqueue)"
+                    elif path == "/api/admin/test-predict" or path == "/api/admin/test-predict/":
+                        route.summary = "Run a protected test prediction against the active runtime"
+                    elif path == "/api/admin/submission":
+                        route.summary = "Stream submission CSV and return predictions"
+                    elif path == "/api/admin/logs":
+                        route.summary = "Retrieve recent JSON log entries (most recent first)"
+            except Exception:
+                # best-effort only
+                continue
+    except Exception:
+        pass
 
     return app
 

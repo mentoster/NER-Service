@@ -1,7 +1,7 @@
 [project]
-name = "pyaterochka-ner-service"
+name = "Hackathon-ner-service"
 version = "0.1.0"
-description = "Pyaterochka NER Service (MVP)"
+description = "Hackathon NER Service (MVP)"
 requires-python = ">=3.11"
 
 dependencies = [
