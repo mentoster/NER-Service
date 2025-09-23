@@ -26,9 +26,9 @@ def test_valid_login_sets_cookie():
     client = TestClient(app)
     # ensure fresh limiter
     auth_mod._limiter = auth_mod.LoginRateLimiter(limit_per_min=settings.RATE_LIMIT_LOGIN_PER_MIN)
-    r = client.post("/api/admin/login", json={"api_key": settings.ADMIN_API_KEY})
-    assert r.status_code == 200
-    assert r.json().get("ok") is True
+    resp = client.post("/api/admin/login", json={"api_key": settings.ADMIN_API_KEY})
+    assert resp.status_code == 200
+    assert resp.json().get("ok") is True
     assert client.cookies.get(auth_mod.COOKIE_NAME) is not None
 
 

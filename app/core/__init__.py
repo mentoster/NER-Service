@@ -1,2 +1,2 @@
 # app.core package
-__all__ = ["settings", "logging"]
+__all__ = ["logging", "settings"]

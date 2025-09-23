@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import abc
 import asyncio
+import atexit
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional, Sequence
 
-from app.model.types import TokenLabel, InferenceResult, Label
+from app.model.types import Label, TokenLabel
 
 
 class RuntimeNotReady(Exception):
@@ -47,7 +48,11 @@ def _get_threadpool() -> ThreadPoolExecutor | None:
         if workers:
             with _threadpool_lock:
                 if _threadpool is None:
-                    _threadpool = ThreadPoolExecutor(max_workers=int(workers))
+                    _threadpool = ThreadPoolExecutor(
+                        max_workers=int(workers),
+                        thread_name_prefix="predict",
+                    )
+                    atexit.register(_threadpool.shutdown, wait=False, cancel_futures=True)
             return _threadpool
     except Exception:
         # Best-effort: fall back to None and use asyncio.to_thread
@@ -127,13 +132,13 @@ class FakeRuntime(BaseRuntime):
     ) -> None:
         self._name = name
         if labels is None:
-            self._labels = [l.value for l in Label]
+            self._labels = [lbl.value for lbl in Label]
         else:
             # allow Label enum members or raw strings
-            self._labels = [l.value if isinstance(l, Label) else str(l) for l in labels]
+            self._labels = [lbl.value if isinstance(lbl, Label) else str(lbl) for lbl in labels]
         self._max_seq_len = max_seq_len
         self.ready = ready
-        self._latency_ms = int(latency_ms)
+        self._latency_ms = max(0, int(latency_ms))
         self._tokens = tokens
         self._raise_on_predict = raise_on_predict
         self.model_id = model_id
@@ -215,11 +220,11 @@ class OnnxRuntimeStub(BaseRuntime):
 
 
 __all__ = [
-    "RuntimeNotReady",
-    "InferenceTimeout",
-    "InferenceError",
     "BaseRuntime",
     "FakeRuntime",
     "HFRuntimeStub",
+    "InferenceError",
+    "InferenceTimeout",
     "OnnxRuntimeStub",
+    "RuntimeNotReady",
 ]

@@ -108,17 +108,17 @@ curl -X POST "http://localhost:8080/api/predict" \
 ```bash
 # List available models
 curl -X GET "http://localhost:8080/api/admin/models" \
-  -H "X-API-Key: your-admin-api-key"
+  -H "X-API-Key: YOUR_ADMIN_API_KEY_HERE"
 
 # Upload new model
 curl -X POST "http://localhost:8080/api/admin/models/upload" \
-  -H "X-API-Key: your-admin-api-key" \
+  -H "X-API-Key: YOUR_ADMIN_API_KEY_HERE" \
   -F "file=@model-bundle.zip" \
   -F "notes=Production model v2.1"
 
 # Activate model
 curl -X POST "http://localhost:8080/api/admin/models/model-id/activate" \
-  -H "X-API-Key: your-admin-api-key"
+  -H "X-API-Key: YOUR_ADMIN_API_KEY_HERE"
 ```
 
 ## Docker Deployment
@@ -133,7 +133,7 @@ docker build -t hackathon-ner:latest .
 docker run --rm -p 8080:8080 \
   -v $(pwd)/models:/app/models \
   -e MODEL_STORAGE_PATH=/app/models \
-  -e ADMIN_API_KEY=your-secure-key \
+  -e ADMIN_API_KEY=YOUR_ADMIN_API_KEY_HERE \
   hackathon-ner:latest
 ```
 

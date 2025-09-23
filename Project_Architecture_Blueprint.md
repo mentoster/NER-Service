@@ -55,11 +55,6 @@ graph TB
 ```
 
 ### Container Level
-
-```mermaid
-```
-
-### Container Level
 ```mermaid
 graph TB
     subgraph Container["NER Service Container"]
@@ -742,5 +737,3 @@ def test_api_layer_dependencies():
 
 **Last Updated:** 2025-01-23
 **Next Review:** After production deployment feedback
-```
-```

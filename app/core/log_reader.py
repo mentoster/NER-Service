@@ -53,7 +53,6 @@ def _iter_lines_reverse_text(path: str, chunk_size: int = 8192) -> Iterable[str]
         file_size = fh.tell()
         if file_size == 0:
             return
-            yield  # type: ignore[unreachable]
         buffer = b""
         pos = file_size
         while pos > 0:
@@ -67,16 +66,10 @@ def _iter_lines_reverse_text(path: str, chunk_size: int = 8192) -> Iterable[str]
             buffer = lines[0]
             # yield complete lines in reverse order
             for part in reversed(lines[1:]):
-                try:
-                    yield part.decode("utf-8", errors="replace")
-                except Exception:
-                    yield part.decode("utf-8", errors="replace")
+                yield part.decode("utf-8", errors="replace")
         # yield remaining partial line (start of file)
         if buffer:
-            try:
-                yield buffer.decode("utf-8", errors="replace")
-            except Exception:
-                yield buffer.decode("utf-8", errors="replace")
+            yield buffer.decode("utf-8", errors="replace")
 
 
 def _iter_lines_reverse_gzip(path: str) -> Iterable[str]:
@@ -90,7 +83,7 @@ def _iter_lines_reverse_gzip(path: str) -> Iterable[str]:
     except Exception:
         # If decompress fails, treat as empty
         lines = []
-    for line in reversed([l.rstrip("\n") for l in lines]):
+    for line in reversed([line.rstrip("\n") for line in lines]):
         yield line
 
 
@@ -116,7 +109,14 @@ def tail_json_logs(
 
     # Build glob: include base filename and any rotated variants (e.g., app.log*)
     pattern = os.path.join(log_dir, filename_pattern + "*")
-    candidates = sorted(glob.glob(pattern), key=lambda p: os.path.getmtime(p) if os.path.exists(p) else 0, reverse=True)
+    candidates = []
+    for candidate in glob.glob(pattern):
+        try:
+            mtime = os.path.getmtime(candidate)
+        except OSError:
+            continue
+        candidates.append((candidate, mtime))
+    candidates = [path for path, _ in sorted(candidates, key=lambda item: item[1], reverse=True)]
 
     results: List[dict] = []
     for path in candidates:

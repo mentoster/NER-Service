@@ -103,7 +103,7 @@ def create_session_cookie(response: Response, principal: AdminPrincipal, setting
     payload = {"role": principal.role, "exp": exp}
     token = _sign_payload(payload, settings=settings)
     # Set cookie attributes: HttpOnly, Secure, SameSite=Lax, Path="/", Max-Age
-    secure_flag = True
+    secure_flag = getattr(settings, "COOKIE_SECURE", True)
     max_age = int(settings.SESSION_TTL_H) * 3600
     response.set_cookie(
         COOKIE_NAME,
@@ -132,7 +132,8 @@ def validate_session_cookie(request: Request) -> Optional[AdminPrincipal]:
         if not token:
             return None
         # Prefer Settings instance from FastAPI app if available so validation uses the same secret.
-        settings = getattr(getattr(request, "app", None).state, "settings", None) or get_settings()
+        app = getattr(request, "app", None)
+        settings = getattr(app.state if app else None, "settings", None) or get_settings()
         payload = _unsign_payload(token, settings=settings)
         if not payload:
             # signature invalid or unknown secret
@@ -206,7 +207,8 @@ async def require_admin(request: Request) -> AdminPrincipal:
     Raises 401/403 via raise_http_error on failure.
     """
     # Prefer Settings instance from the FastAPI app when available (create_app sets app.state.settings).
-    settings = getattr(getattr(request, "app", None).state, "settings", None) or get_settings()
+    app = getattr(request, "app", None)
+    settings = getattr(app.state if app else None, "settings", None) or get_settings()
     # First check header
     header_key = request.headers.get("x-api-key")
     if header_key and settings.ADMIN_API_KEY and header_key == settings.ADMIN_API_KEY:

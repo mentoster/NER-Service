@@ -1,10 +1,12 @@
 # Test that .env.example is parsable and sensitive values are redacted by Settings.sanitized_dict
 from dotenv import dotenv_values
+from pathlib import Path
 from app.core.settings import Settings
 
 
 def test_env_example_parsable_and_redacted():
-    parsed = dotenv_values(".env.example")
+    env_path = Path(__file__).resolve().parents[1] / ".env.example"
+    parsed = dotenv_values(str(env_path))
     # required keys that must appear in the example file
     required_keys = {
         "PORT",

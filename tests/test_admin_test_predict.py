@@ -9,7 +9,7 @@ from app.model.runtime import FakeRuntime, TokenLabel, Label
 
 
 @pytest.mark.asyncio
-async def test_admin_test_predict_requires_auth(monkeypatch):
+async def test_admin_test_predict_requires_auth():
     settings = Settings()
     settings.ADMIN_API_KEY = "secret"
     app = create_app(settings)

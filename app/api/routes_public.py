@@ -58,17 +58,6 @@ async def predict(payload: schemas.PredictRequest, request: Request):
         # Best-effort: still return 413 for very large inputs
         raise_http_error(413, "input_too_long", f"input length must be <= {max_len}")
 
-    # Retrieve request id and start timer
-    # Safely obtain request_id from request.state; starlette's Request.state may
-    # expose different internal representations in tests, so avoid letting attribute
-    # access raise. Fall back to the x-request-id header if needed.
-    try:
-        request_id: Optional[str] = getattr(request.state, "request_id", None)
-    except Exception:
-        try:
-            request_id = request.headers.get("x-request-id")
-        except Exception:
-            request_id = None
     start = time.perf_counter()
 
     runtime = runtime_manager.get_active_runtime()
@@ -80,17 +69,20 @@ async def predict(payload: schemas.PredictRequest, request: Request):
     # Avoid calling sync implementations directly on the event loop by offloading them.
     try:
         timeout_ms = int(getattr(settings, "PREDICT_TIMEOUT_MS", 5000))
-        # Choose execution path without blocking the loop
+        timeout_s = timeout_ms / 1000.0
         import inspect as _inspect
 
         pred_fn = getattr(runtime, "predict")
         if _inspect.iscoroutinefunction(pred_fn):
-            task = pred_fn(text, timeout_ms=timeout_ms)
+            result = await asyncio.wait_for(pred_fn(text, timeout_ms), timeout=timeout_s)
         else:
             # Offload synchronous predict to a thread to keep event loop responsive.
-            task = asyncio.to_thread(pred_fn, text, timeout_ms)
+            result = await asyncio.wait_for(asyncio.to_thread(pred_fn, text, timeout_ms), timeout=timeout_s)
 
-        tokens = await asyncio.wait_for(task, timeout=timeout_ms / 1000.0)
+        if _inspect.isawaitable(result):
+            tokens = await asyncio.wait_for(result, timeout=timeout_s)
+        else:
+            tokens = result
     except Exception as exc:
         # Ensure the mapping logic itself cannot raise and leak exceptions to ASGI middleware.
         try:

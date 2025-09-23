@@ -45,7 +45,7 @@ def _request_id_from(request: Request) -> str | None:
         return None
 
 
-async def _handle_validation_error(request: Request, exc: Any):
+async def _handle_validation_error(request: Request, _exc: Any):
     """
     Map Pydantic/FastAPI validation errors -> 400 validation_error
     """
@@ -83,7 +83,7 @@ async def _handle_upload_error(request: Request, exc: UploadError):
     return error_response(code, message, status_code)
 
 
-async def _handle_auth_error(request: Request, exc: AuthError):
+async def _handle_auth_error(request: Request, _exc: AuthError):
     req_id = _request_id_from(request)
     try:
         inc_error("unauthenticated")
@@ -93,7 +93,7 @@ async def _handle_auth_error(request: Request, exc: AuthError):
     return error_response("unauthenticated", "unauthenticated", status.HTTP_401_UNAUTHORIZED)
 
 
-async def _handle_unauthorized(request: Request, exc: Unauthorized):
+async def _handle_unauthorized(request: Request, _exc: Unauthorized):
     req_id = _request_id_from(request)
     try:
         inc_error("unauthorized")
@@ -103,7 +103,7 @@ async def _handle_unauthorized(request: Request, exc: Unauthorized):
     return error_response("unauthorized", "forbidden", status.HTTP_403_FORBIDDEN)
 
 
-async def _handle_rate_limit(request: Request, exc: RateLimitError):
+async def _handle_rate_limit(request: Request, _exc: RateLimitError):
     req_id = _request_id_from(request)
     try:
         inc_error("rate_limited")
@@ -113,7 +113,7 @@ async def _handle_rate_limit(request: Request, exc: RateLimitError):
     return error_response("rate_limited", "too many requests", status.HTTP_429_TOO_MANY_REQUESTS)
 
 
-async def _handle_runtime_not_ready(request: Request, exc: RuntimeNotReady):
+async def _handle_runtime_not_ready(request: Request, _exc: RuntimeNotReady):
     req_id = _request_id_from(request)
     try:
         inc_error("runtime_not_ready")
@@ -123,18 +123,18 @@ async def _handle_runtime_not_ready(request: Request, exc: RuntimeNotReady):
     return error_response("runtime_not_ready", "model runtime not ready", status.HTTP_503_SERVICE_UNAVAILABLE)
 
 
-async def _handle_inference_timeout(request: Request, exc: InferenceTimeout):
+async def _handle_inference_timeout(request: Request, _exc: InferenceTimeout):
     req_id = _request_id_from(request)
     try:
-        inc_error("inference_timeout")
+        inc_error("predict_timeout")
     except Exception:
         pass
-    _logger.info("inference_timeout", extra={"request_id": req_id, "path": request.url.path, "method": request.method})
+    _logger.info("predict_timeout", extra={"request_id": req_id, "path": request.url.path, "method": request.method})
     # Use 504 for gateway timeout semantics for inference operations
-    return error_response("inference_timeout", "inference timed out", status.HTTP_504_GATEWAY_TIMEOUT)
+    return error_response("predict_timeout", "inference timed out", status.HTTP_504_GATEWAY_TIMEOUT)
 
 
-async def _handle_inference_error(request: Request, exc: InferenceError):
+async def _handle_inference_error(request: Request, _exc: InferenceError):
     req_id = _request_id_from(request)
     try:
         inc_error("inference_error")
@@ -190,7 +190,7 @@ async def _handle_http_exception(request: Request, exc: FastAPIHTTPException):
     return error_response(code, message, int(status_code))
 
 
-async def _handle_generic_exception(request: Request, exc: Exception):
+async def _handle_generic_exception(request: Request, _exc: Exception):
     """
     Catch-all for unexpected exceptions. Sanitize response and avoid logging secrets to response or access logs.
     """

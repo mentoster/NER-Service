@@ -83,7 +83,7 @@ def test_validate_missing_files_and_label_mismatch(tmp_path, monkeypatch):
     (version_dir / "config.json").write_text(json.dumps({"k": "v"}), encoding="utf-8")
 
     # runtime factory shouldn't be called, but provide a dummy
-    def rf(vd, labels):
+    def rf(_vd, _labels):  # Parameters required by interface but unused in test
         return FakeRuntime()
 
     res = validate(str(version_dir), runtime_factory=rf)
@@ -109,7 +109,7 @@ def test_validate_smoke_inference_failure(tmp_path, monkeypatch):
     (version_dir / "manifest.json").write_text(json.dumps({"model_id": "m", "backend": "hf"}), encoding="utf-8")
     (version_dir / "config.json").write_text(json.dumps({}), encoding="utf-8")
 
-    def rf(vd, lbls):
+    def rf(_vd, _lbls):  # Parameters required by interface but unused in test
         # runtime.predict will raise InferenceError via raise_on_predict
         return FakeRuntime(raise_on_predict=Exception("boom"))
 
@@ -141,7 +141,7 @@ def test_full_happy_path(tmp_path, monkeypatch):
     # extract
     version_dir = extract(meta["zip_path"])
     # validate with FakeRuntime that returns tokens (default behavior)
-    def rf(vd, lbls):
+    def rf(_vd, lbls):  # vd unused, lbls passed to FakeRuntime
         return FakeRuntime(labels=lbls)
 
     res = validate(version_dir, runtime_factory=rf)

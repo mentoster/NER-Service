@@ -55,7 +55,7 @@ def test_allow_credentials_reflected_when_enabled():
     # Actual request (non-preflight)
     r = client.get("/health", headers={"Origin": ORIGIN_ALLOWED})
 
-    assert r.status_code == 200 or r.status_code == 503 or r.status_code == 200
+    assert r.status_code in (200, 503)
     assert "access-control-allow-origin" in r.headers
     assert r.headers["access-control-allow-origin"] == ORIGIN_ALLOWED
     # The middleware should reflect the allow_credentials flag

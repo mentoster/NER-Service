@@ -20,11 +20,12 @@ def _inject_fake_transformers(fake_tokenizer, fake_model):
     mod = types.ModuleType("transformers")
     class AutoTokenizer:
         @staticmethod
-        def from_pretrained(path, use_fast=True):
+        def from_pretrained(_path, **_kwargs):
             return fake_tokenizer
+
     class AutoModelForTokenClassification:
         @staticmethod
-        def from_pretrained(path):
+        def from_pretrained(_path, **_kwargs):
             return fake_model
     mod.AutoTokenizer = AutoTokenizer
     mod.AutoModelForTokenClassification = AutoModelForTokenClassification
@@ -56,7 +57,7 @@ async def test_predict_returns_tokenlabels():
 
         # Dummy tokenizer: whitespace split producing offsets
         class FakeTokenizer:
-            def encode_plus(self, txt, return_offsets_mapping=True, truncation=True, max_length=None, return_tensors=None):
+            def encode_plus(self, txt, **_kwargs):
                 parts = []
                 idx = 0
                 for part in txt.split(" "):
@@ -117,7 +118,7 @@ async def test_predict_timeout_raises_InferenceTimeout():
             json.dump(labels, fh)
 
         class FakeTokenizer:
-            def encode_plus(self, txt, return_offsets_mapping=True, truncation=True, max_length=None, return_tensors=None):
+            def encode_plus(self, txt, **_kwargs):
                 parts = []
                 idx = 0
                 for part in txt.split(" "):
@@ -130,9 +131,11 @@ async def test_predict_timeout_raises_InferenceTimeout():
         fake_tokenizer = FakeTokenizer()
 
         # Slow model: sleep longer than timeout
+        SLOW_MODEL_DELAY_MS = 200
+
         class SlowModel:
             def __call__(self, **kwargs):
-                time.sleep(0.2)  # 200ms
+                time.sleep(SLOW_MODEL_DELAY_MS / 1000)
                 seq_len = len(kwargs.get("input_ids", []))
                 num_labels = len(labels)
                 arr = np.zeros((1, seq_len, num_labels), dtype=float)

@@ -68,7 +68,7 @@ def test_logs_endpoint_returns_tail_and_level_filter(tmp_path):
 
 
 def test_log_reader_handles_rotation_and_partial_lines(tmp_path):
-    settings = _make_settings(tmp_path)
+    _make_settings(tmp_path)
     # Create a gzip rotated file and a current file with partial trailing line
     gz_path = tmp_path / "app.log.2.gz"
     cur_path = tmp_path / "app.log"
@@ -97,7 +97,7 @@ def test_log_reader_handles_rotation_and_partial_lines(tmp_path):
 
 
 def test_log_reader_redacts_secrets_and_skips_malformed(tmp_path):
-    settings = _make_settings(tmp_path)
+    _make_settings(tmp_path)
     path = tmp_path / "app.log"
     lines = [
         json.dumps({"time": "2025-01-01T00:00:00", "level": "INFO", "msg": "ok", "secret_token": "abc123"}),

@@ -213,8 +213,6 @@ class HFRuntime(BaseRuntime):
             arr = np.asarray(logits_arr)
             if arr.ndim != 3 or arr.shape[0] != 1:
                 raise ValueError("Unexpected logits shape from model")
-            seq_len = arr.shape[1]
-            num_labels = arr.shape[2]
             # argmax over labels for each token
             pred_indices = arr.argmax(axis=2)[0]  # shape (seq_len,)
         except Exception as exc:

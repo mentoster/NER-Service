@@ -20,7 +20,7 @@ async def test_successful_warmup_and_activation(tmp_path, monkeypatch):
     version_dir.mkdir(parents=True, exist_ok=True)
 
     # set runtime factory to quick fake runtime
-    def factory(backend, vd, labels):
+    def factory(backend, _vd, _labels):
         return FakeRuntime(name="fake-v1", latency_ms=0, model_id=model_id, backend=backend)
 
     runtime_manager.set_runtime_factory(factory)
@@ -39,7 +39,7 @@ async def test_successful_warmup_and_activation(tmp_path, monkeypatch):
     current = tmp_path / model_id / "current"
     assert current.exists()
     if current.is_symlink():
-        assert os.readlink(str(current)) == str(version_dir)
+        assert current.resolve(strict=True) == version_dir.resolve(strict=True)
     else:
         # fallback: file contains path
         with open(current, "r", encoding="utf-8") as fh:
@@ -57,7 +57,7 @@ async def test_warmup_failure_keeps_old_runtime(tmp_path, monkeypatch):
     v1 = tmp_path / model_id / "v1"
     v1.mkdir(parents=True, exist_ok=True)
 
-    runtime_manager.set_runtime_factory(lambda backend, vd, labels: FakeRuntime(name="old", latency_ms=0, model_id=model_id, backend=backend))
+    runtime_manager.set_runtime_factory(lambda backend, _vd, _labels: FakeRuntime(name="old", latency_ms=0, model_id=model_id, backend=backend))
     runtime_manager.activate_model(model_id, str(v1), "fake", [])
     s1 = await runtime_manager.wait_for_activation(model_id, timeout=5.0)
     assert s1["state"] == "ready"
@@ -67,7 +67,7 @@ async def test_warmup_failure_keeps_old_runtime(tmp_path, monkeypatch):
     v2 = tmp_path / model_id / "v2"
     v2.mkdir(parents=True, exist_ok=True)
 
-    def failing_factory(backend, vd, labels):
+    def failing_factory(backend, _vd, _labels):
         return FakeRuntime(name="broken", latency_ms=0, raise_on_predict=Exception("boom"), model_id=model_id, backend=backend)
 
     runtime_manager.set_runtime_factory(failing_factory)
@@ -90,7 +90,7 @@ async def test_concurrent_predictions_survive_swap(tmp_path, monkeypatch):
     v1.mkdir(parents=True, exist_ok=True)
 
     # initial runtime with latency so predictions overlap activation
-    runtime_manager.set_runtime_factory(lambda backend, vd, labels: FakeRuntime(name="oldrt", latency_ms=200, model_id=model_id, backend=backend))
+    runtime_manager.set_runtime_factory(lambda backend, _vd, _labels: FakeRuntime(name="oldrt", latency_ms=200, model_id=model_id, backend=backend))
     runtime_manager.activate_model(model_id, str(v1), "fake", [])
     await runtime_manager.wait_for_activation(model_id, timeout=5.0)
     old_rt = runtime_manager.get_active_runtime()
@@ -101,19 +101,17 @@ async def test_concurrent_predictions_survive_swap(tmp_path, monkeypatch):
     async def worker(idx):
         rt = runtime_manager.get_active_runtime()
         results.append(("start", idx, rt.name))
-        try:
-            await rt.predict("hello", timeout_ms=1000)
-            results.append(("done", idx, rt.name))
-        except Exception as exc:
-            results.append(("error", idx, type(exc).__name__))
+        await rt.predict("hello", timeout_ms=1000)
+        results.append(("done", idx, rt.name))
 
     # start N workers
     tasks = [asyncio.create_task(worker(i)) for i in range(5)]
+    await asyncio.sleep(0)
 
     # shortly after, activate new runtime which will swap
     v2 = tmp_path / model_id / "v2"
     v2.mkdir(parents=True, exist_ok=True)
-    runtime_manager.set_runtime_factory(lambda backend, vd, labels: FakeRuntime(name="newrt", latency_ms=0, model_id=model_id, backend=backend))
+    runtime_manager.set_runtime_factory(lambda backend, _vd, _labels: FakeRuntime(name="newrt", latency_ms=0, model_id=model_id, backend=backend))
     runtime_manager.activate_model(model_id, str(v2), "fake", [])
     await runtime_manager.wait_for_activation(model_id, timeout=5.0)
 
@@ -123,6 +121,8 @@ async def test_concurrent_predictions_survive_swap(tmp_path, monkeypatch):
     # ensure workers started before swap used old runtime name
     starts = [r for r in results if r[0] == "start"]
     dones = [r for r in results if r[0] == "done"]
+    assert not any(r[0] == "error" for r in results)
+    assert len(dones) == 5
     assert all(s[2] == old_rt.name for s in starts)
     assert all(d[2] == old_rt.name for d in dones)
 

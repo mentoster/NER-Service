@@ -14,7 +14,7 @@ from app.core import health
 def settings():
     s = get_settings()
     # ensure regex fallback enabled for tests by default
-    setattr(s, "ENABLE_REGEX_FALLBACK", True)
+    s.ENABLE_REGEX_FALLBACK = True
     return s
 
 

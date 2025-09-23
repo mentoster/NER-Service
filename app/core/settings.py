@@ -13,6 +13,15 @@ from pydantic_settings import BaseSettings
 load_dotenv()
 
 
+class ConfigurationError(ValueError):
+    """Raised when configuration validation fails."""
+
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(f"{field}: {message}")
+        self.field = field
+        self.message = message
+
+
 class Settings(BaseSettings):
     "Typed application settings with safe defaults where appropriate."
 
@@ -101,18 +110,18 @@ class Settings(BaseSettings):
     def validate_runtime(self) -> None:
         """
         Additional runtime sanity checks not covered by Field validators.
-        Raise ValueError on invalid config.
+        Raise ConfigurationError on invalid config.
         """
         if self.MAX_UPLOAD_MB <= 0:
-            raise ValueError("MAX_UPLOAD_MB must be > 0")
+            raise ConfigurationError("MAX_UPLOAD_MB", "must be > 0")
         if self.PREDICT_TIMEOUT_MS <= 0:
-            raise ValueError("PREDICT_TIMEOUT_MS must be > 0")
+            raise ConfigurationError("PREDICT_TIMEOUT_MS", "must be > 0")
         if self.SESSION_TTL_H <= 0:
-            raise ValueError("SESSION_TTL_H must be > 0")
+            raise ConfigurationError("SESSION_TTL_H", "must be > 0")
         if self.WORKERS <= 0:
-            raise ValueError("WORKERS must be > 0")
+            raise ConfigurationError("WORKERS", "must be > 0")
 
-    def sanitized_dict(self, hide_keys: Iterable[str] = None) -> dict:
+    def sanitized_dict(self, hide_keys: Iterable[str] | None = None) -> dict:
         """
         Return a dict of settings with secret-like keys masked.
 
@@ -150,6 +159,7 @@ class Settings(BaseSettings):
                 try:
                     out[k] = _mask_value(v)
                 except Exception:
+                    # Defensive: sanitization should never raise, even for unexpected types
                     out[k] = "REDACTED"
             else:
                 out[k] = v
@@ -177,4 +187,4 @@ def get_settings() -> Settings:
         raise RuntimeError(f"Configuration validation failed: {exc}") from exc
 
 
-__all__ = ["Settings", "get_settings"]
+__all__ = ["ConfigurationError", "Settings", "get_settings"]

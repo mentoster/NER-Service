@@ -96,7 +96,8 @@ def readiness_check(runtime_manager: Optional[Any] = None) -> Dict[str, Optional
     try:
         if runtime_manager is None:
             # local import to keep module import cheap
-            from app.model import runtime_manager as runtime_manager  # type: ignore
+            from app.model import runtime_manager as runtime_manager_module  # type: ignore
+            runtime_manager = runtime_manager_module
     except Exception:
         runtime_manager = None  # type: ignore
 

@@ -80,8 +80,8 @@ def test_session_creation_applies_threading_options(monkeypatch, tmp_path):
 
     so = capture.get("so")
     assert so is not None, "SessionOptions was not captured"
-    assert getattr(so, "intra_op_num_threads") == 3
-    assert getattr(so, "inter_op_num_threads") == 5
+    assert so.intra_op_num_threads == 3
+    assert so.inter_op_num_threads == 5
 
 
 def test_predict_returns_tokenlabels(monkeypatch, tmp_path):

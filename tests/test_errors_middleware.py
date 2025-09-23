@@ -8,6 +8,13 @@ from app.model.runtime import RuntimeNotReady, InferenceTimeout
 from app.model.loader import UploadError
 
 
+class ErrorMiddlewareTestException(Exception):
+    """Test exception for error middleware validation."""
+
+
+SECRET_TEST_MESSAGE = "unexpected failure secret=TOPSECRET"
+
+
 @pytest.mark.asyncio
 async def test_errors_middleware_mappings_and_logs(caplog, capsys):
     """
@@ -53,7 +60,7 @@ async def test_errors_middleware_mappings_and_logs(caplog, capsys):
     @router.get("/raise-500")
     async def r500():
         # include a secret substring to assert it is not leaked in logs or response
-        raise Exception("unexpected failure secret=TOPSECRET")
+        raise ErrorMiddlewareTestException(SECRET_TEST_MESSAGE)
 
     app.include_router(router)
 
@@ -65,7 +72,7 @@ async def test_errors_middleware_mappings_and_logs(caplog, capsys):
             ("/raise-415", 415, "unsupported_media_type"),
             ("/raise-429", 429, "rate_limited"),
             ("/raise-503", 503, "runtime_not_ready"),
-            ("/raise-504", 504, "inference_timeout"),
+            ("/raise-504", 504, "predict_timeout"),
             ("/raise-500", 500, "internal_server_error"),
         ]
 

@@ -3,7 +3,7 @@ import pytest
 
 def assert_spans_equal(actual, expected):
     assert len(actual) == len(expected), f"expected {len(expected)} spans, got {len(actual)}: {actual}"
-    for a, e in zip(actual, expected):
+    for a, e in zip(actual, expected, strict=True):
         assert a.start_index == e.start_index and a.end_index == e.end_index and a.entity == e.entity, (
             f"span mismatch: got {a}, expected {e}"
         )

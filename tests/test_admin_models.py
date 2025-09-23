@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import zipfile
 import pytest
 
-from httpx import AsyncClient
+from httpx import AsyncClient, ASGITransport
 from app.api.main import create_app
 from app.core.settings import Settings
 from app.model import runtime_manager
@@ -18,7 +18,7 @@ def _make_settings(tmp_path, max_upload_mb=5):
     s.MAX_UPLOAD_MB = max_upload_mb
     s.PREDICT_TIMEOUT_MS = 1000
     s.ADMIN_API_KEY = "adminkey"
-    s.SECRET_KEY = "secret"
+    s.SECRET_KEY = "test-secret-key-not-for-production"
     return s
 
 
@@ -36,7 +36,7 @@ def _zip_bytes(files: dict) -> bytes:
 async def test_list_models_empty_and_after_upload(tmp_path):
     settings = _make_settings(tmp_path)
     app = create_app(settings)
-    async with AsyncClient(app=app, base_url="http://testserver") as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
         # initially empty
         r = await client.get("/api/admin/models", headers={"x-api-key": settings.ADMIN_API_KEY})
         assert r.status_code == 200
@@ -70,7 +70,7 @@ async def test_list_models_empty_and_after_upload(tmp_path):
 async def test_upload_rejects_large_or_wrong_mime(tmp_path):
     settings = _make_settings(tmp_path, max_upload_mb=1)
     app = create_app(settings)
-    async with AsyncClient(app=app, base_url="http://testserver") as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
         # wrong mime/extension
         files_payload = {"file": ("bad.txt", b"notazip", "text/plain")}
         r = await client.post("/api/admin/models/upload", files=files_payload, headers={"x-api-key": settings.ADMIN_API_KEY})
@@ -98,22 +98,38 @@ async def test_activate_returns_accepted_and_state_warming(tmp_path, monkeypatch
     }
     data = _zip_bytes(files)
     # store via route
-    async with AsyncClient(app=app, base_url="http://testserver") as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
         r = await client.post("/api/admin/models/upload", files={"file": ("m2.zip", data, "application/zip")}, headers={"x-api-key": settings.ADMIN_API_KEY})
         assert r.status_code == 200
         model_id = r.json()["model_id"]
 
         # monkeypatch activate_model to immediate accepted
-        monkeypatch.setattr(runtime_manager, "activate_model", lambda model_id, version_dir, backend, labels: {"accepted": True, "state": "warming"})
+        monkeypatch.setattr(
+            runtime_manager,
+            "activate_model",
+            lambda *args, **kwargs: {"accepted": True, "state": "warming"},
+        )
         # ensure get_model_status returns warming first then ready on subsequent calls
-        monkeypatch.setattr(runtime_manager, "get_model_status", lambda mid: {"state": "warming", "errors": [], "activated_at": None} if mid == model_id else {"state": "idle", "errors": [], "activated_at": None})
+        monkeypatch.setattr(
+            runtime_manager,
+            "get_model_status",
+            lambda mid: {"state": "warming", "errors": [], "activated_at": None}
+            if mid == model_id
+            else {"state": "idle", "errors": [], "activated_at": None},
+        )
 
         r2 = await client.post("/api/admin/models/activate", json={"model_id": model_id}, headers={"x-api-key": settings.ADMIN_API_KEY})
         assert r2.status_code == 200
         assert r2.json() == {"accepted": True, "state": "warming"}
 
         # simulate activation completed by changing get_model_status
-        monkeypatch.setattr(runtime_manager, "get_model_status", lambda mid: {"state": "ready", "errors": [], "activated_at": datetime.now(timezone.utc).isoformat()} if mid == model_id else {"state": "idle", "errors": [], "activated_at": None})
+        monkeypatch.setattr(
+            runtime_manager,
+            "get_model_status",
+            lambda mid: {"state": "ready", "errors": [], "activated_at": datetime.now(timezone.utc).isoformat()}
+            if mid == model_id
+            else {"state": "idle", "errors": [], "activated_at": None},
+        )
         r3 = await client.get(f"/api/admin/models/{model_id}/status", headers={"x-api-key": settings.ADMIN_API_KEY})
         assert r3.status_code == 200
         st = r3.json()
@@ -133,13 +149,13 @@ async def test_delete_inactive_succeeds_and_delete_active_returns_409(tmp_path, 
         "onnx/model.onnx": "dummy",
     }
     data = _zip_bytes(files)
-    async with AsyncClient(app=app, base_url="http://testserver") as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
         r = await client.post("/api/admin/models/upload", files={"file": ("m3.zip", data, "application/zip")}, headers={"x-api-key": settings.ADMIN_API_KEY})
         assert r.status_code == 200
         model_id = r.json()["model_id"]
 
         # Ensure inactive delete succeeds
-        monkeypatch.setattr(runtime_manager, "get_model_status", lambda mid: {"state": "idle", "errors": [], "activated_at": None})
+        monkeypatch.setattr(runtime_manager, "get_model_status", lambda _: {"state": "idle", "errors": [], "activated_at": None})
         monkeypatch.setattr(runtime_manager, "get_active_runtime", lambda: None)
         r2 = await client.delete(f"/api/admin/models/{model_id}", headers={"x-api-key": settings.ADMIN_API_KEY})
         assert r2.status_code == 200
@@ -152,7 +168,13 @@ async def test_delete_inactive_succeeds_and_delete_active_returns_409(tmp_path, 
 
         # Simulate active runtime
         fake = FakeRuntime(name="fake-active", ready=True, model_id=model_id2, backend="onnx")
-        monkeypatch.setattr(runtime_manager, "get_model_status", lambda mid: {"state": "ready", "errors": [], "activated_at": datetime.now(timezone.utc).isoformat()} if mid == model_id2 else {"state": "idle", "errors": [], "activated_at": None})
+        monkeypatch.setattr(
+            runtime_manager,
+            "get_model_status",
+            lambda mid: {"state": "ready", "errors": [], "activated_at": datetime.now(timezone.utc).isoformat()}
+            if mid == model_id2
+            else {"state": "idle", "errors": [], "activated_at": None},
+        )
         monkeypatch.setattr(runtime_manager, "get_active_runtime", lambda: fake)
         r4 = await client.delete(f"/api/admin/models/{model_id2}", headers={"x-api-key": settings.ADMIN_API_KEY})
         assert r4.status_code == 409

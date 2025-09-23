@@ -104,11 +104,8 @@ class OnnxRuntime(BaseRuntime):
                 try:
                     so.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_ENABLE_BASIC
                 except Exception:
-                    # fallback to integer if attribute differs
-                    try:
-                        so.graph_optimization_level = int(getattr(onnxruntime, "GraphOptimizationLevel", 1))
-                    except Exception:
-                        pass
+                    # If unavailable, skip optimization setting for compatibility.
+                    pass
 
             # Allow overriding options from constructor
             for k, v in self._session_options_cfg.items():
@@ -122,7 +119,7 @@ class OnnxRuntime(BaseRuntime):
             onnx_dir = os.path.join(self._model_dir, "onnx")
             if not os.path.isdir(onnx_dir):
                 raise InferenceError(f"ONNX model directory not found: {onnx_dir}")
-            files = [f for f in os.listdir(onnx_dir) if f.endswith(".onnx")]
+            files = sorted(f for f in os.listdir(onnx_dir) if f.endswith(".onnx"))
             if not files:
                 raise InferenceError(f"No .onnx model found in {onnx_dir}")
             model_path = os.path.join(onnx_dir, files[0])
@@ -204,7 +201,8 @@ class OnnxRuntime(BaseRuntime):
 
         # Map ids to TokenLabel using offsets
         results: List[TokenLabel] = []
-        for (start, end), idx in zip(offsets, ids):
+        n = min(len(offsets), len(ids))
+        for (start, end), idx in zip(offsets[:n], ids[:n]):
             try:
                 label_str = labels_seq[int(idx)]
             except Exception:

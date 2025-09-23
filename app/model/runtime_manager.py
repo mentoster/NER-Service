@@ -34,7 +34,7 @@ _states: Dict[str, Dict[str, Any]] = {}
 
 
 # Allow tests to override runtime creation behavior by monkeypatching this.
-def _default_runtime_factory(backend: str, version_dir: str, labels: Sequence[str]) -> BaseRuntime:
+def _default_runtime_factory(backend: str, version_dir: str, labels: Sequence[str]) -> BaseRuntime:  # noqa: ARG001
     # Prefer real runtime implementations when available; fall back to stubs.
     b = (backend or "").lower()
     if b == "hf":
@@ -211,7 +211,6 @@ async def _run_warmup_and_activate(model_id: str, version_dir: str, backend: str
         # perform pointer swap
         with _lock:
             global _active_runtime, _active_model_id, _active_backend
-            old = _active_runtime
             _active_runtime = new_runtime
             _active_model_id = model_id
             _active_backend = backend

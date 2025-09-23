@@ -8,9 +8,9 @@ class Label(Enum):
     BRAND = "BRAND"
     VOLUME = "VOLUME"
     PERCENT = "PERCENT"
-    O = "O"
+    O = "O"  # noqa: E741 - standard NER "Outside" tag
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class TokenLabel:
     """
     Represents a labelled token span.
@@ -26,7 +26,11 @@ class TokenLabel:
     end: int
     label: Label
 
-@dataclass
+    def __post_init__(self) -> None:
+        if self.start < 0 or self.end < self.start:
+            raise ValueError(f"Invalid offsets: start={self.start}, end={self.end}")
+
+@dataclass(slots=True)
 class InferenceResult:
     """
     Container for a model inference output.
@@ -42,4 +46,4 @@ class InferenceResult:
     model_id: Optional[str] = None
     backend: Optional[str] = None
 
-__all__ = ["Label", "TokenLabel", "InferenceResult"]
+__all__ = ["InferenceResult", "Label", "TokenLabel"]

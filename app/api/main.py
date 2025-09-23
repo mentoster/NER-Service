@@ -134,7 +134,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         start = time.perf_counter()
         try:
             response = await call_next(request)
-        except Exception as exc:
+        except Exception:
             # If an exception escapes to middleware, count it as 500 and re-raise after metrics.
             latency_ms = (time.perf_counter() - start) * 1000.0
             try:
@@ -165,6 +165,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Align health module start markers to the application startup time so
         # health.get_uptime_s() reflects uptime since app start (use monotonic to
         # avoid clock jumps). Keep imports local to avoid heavy import-time cost.
+        health_mod = None
         try:
             from app.core import health as health_mod  # local import
             # Prefer using the setter to align health module start markers with app startup.
@@ -179,22 +180,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             pass
 
         # Initialize uptime metric if metrics subsystem is available.
-        try:
-            # metrics_core is imported in the outer scope earlier in create_app
-            if "metrics_core" in locals() and metrics_core is not None:
-                try:
-                    # Use health_mod if available, otherwise import helper
-                    try:
-                        uptime_val = health_mod.get_uptime_s()
-                    except Exception:
-                        from app.core import health as _h
-                        uptime_val = _h.get_uptime_s()
-                    metrics_core.set_process_uptime(uptime_val)
-                except Exception:
-                    # metrics updates must not block startup
-                    pass
-        except Exception:
-            pass
+        if metrics_core is not None:
+            try:
+                if health_mod is None:
+                    from app.core import health as _health_mod  # Avoid heavy import unless needed
+                    uptime_val = _health_mod.get_uptime_s()
+                else:
+                    uptime_val = health_mod.get_uptime_s()
+                metrics_core.set_process_uptime(uptime_val)
+            except Exception:
+                # metrics updates must not block startup
+                pass
 
         # Mark as ready for the scaffold MVP. In real implementations, readiness
         # would depend on model/backend/resources being healthy.

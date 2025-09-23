@@ -24,8 +24,8 @@ from app.core.settings import get_settings
 VOLUME_PATTERN = r'\b\d+(?:[.,]\d+)?\s*(?:л|l|ml|мл)\b'
 PERCENT_PATTERN = r'\b\d+(?:[.,]\d+)?\s*%'
 
-_VOLUME_RE = re.compile(VOLUME_PATTERN, re.IGNORECASE | re.UNICODE)
-_PERCENT_RE = re.compile(PERCENT_PATTERN, re.IGNORECASE | re.UNICODE)
+_VOLUME_RE = re.compile(VOLUME_PATTERN, re.IGNORECASE)
+_PERCENT_RE = re.compile(PERCENT_PATTERN, re.IGNORECASE)
 
 
 def detect_fallback(text: str) -> List[TokenLabel]:

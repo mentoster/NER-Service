@@ -19,7 +19,7 @@ except Exception:
 
 from app.api import schemas
 from app.api.errors import raise_http_error
-from app.core.settings import get_settings
+from app.core.settings import Settings, get_settings
 from app.model import runtime_manager
 from app.core.log_reader import tail_json_logs
 from app.model import loader as model_loader
@@ -28,6 +28,10 @@ from app.model import loader as model_loader
 from app.api import auth as auth_mod
 
 admin_router = APIRouter(prefix="/api/admin", tags=["Admin"])
+
+
+def _resolve_settings(request: Request) -> Settings:
+    return getattr(request.app.state, "settings", None) or get_settings()
 
 
 @admin_router.post("/login", operation_id="admin_login", tags=["admin"])
@@ -169,11 +173,14 @@ def _is_current_pointing_to(version_dir: str, settings) -> bool:
 
 
 @admin_router.get("/models", response_model=List[schemas.ModelItem], operation_id="admin_list_models", tags=["admin"])
-def list_models(dep: None = Depends(auth_mod.require_admin)):
+def list_models(
+    request: Request,
+    dep: None = Depends(auth_mod.require_admin),
+    settings: Settings = Depends(_resolve_settings),
+):
     """
     List available model bundles (one entry per stored archive/version).
     """
-    settings = get_settings()
     base = settings.MODEL_STORAGE_PATH
     archives_dir = os.path.join(base, "archives")
     items = []
@@ -206,7 +213,9 @@ def list_models(dep: None = Depends(auth_mod.require_admin)):
         if version_dir and os.path.isdir(version_dir):
             vjson = _read_json(os.path.join(version_dir, "validation.json"))
             if vjson:
-                backend = _read_json(os.path.join(version_dir, "manifest.json")).get("backend") if _read_json(os.path.join(version_dir, "manifest.json")) else backend
+                manifest_json = _read_json(os.path.join(version_dir, "manifest.json"))
+                if manifest_json:
+                    backend = manifest_json.get("backend") or backend
                 notes = None
                 if not vjson.get("validated", False):
                     notes = "; ".join(vjson.get("errors", []))
@@ -226,7 +235,12 @@ def list_models(dep: None = Depends(auth_mod.require_admin)):
 
 
 @admin_router.post("/models/upload", operation_id="admin_upload_model", tags=["admin"])
-def upload_model(file: UploadFile = File(...), dep: None = Depends(auth_mod.require_admin)):
+def upload_model(
+    request: Request,
+    file: UploadFile = File(...),
+    dep: None = Depends(auth_mod.require_admin),
+    settings: Settings = Depends(_resolve_settings),
+):
     """
     Accept multipart zip upload. Enforce MAX_UPLOAD_MB and .zip extension.
     Stores archive, extracts, validates (smoke runtime), and returns meta.
@@ -235,7 +249,6 @@ def upload_model(file: UploadFile = File(...), dep: None = Depends(auth_mod.requ
     Example response:
       {"model_id": "model-abc", "checksum": "sha256:deadbeef", "validated": true}
     """
-    settings = get_settings()
     # Basic mime/extension check (filename is authoritative for now)
     filename = getattr(file, "filename", "") or ""
     if not filename.lower().endswith(".zip"):
@@ -247,7 +260,7 @@ def upload_model(file: UploadFile = File(...), dep: None = Depends(auth_mod.requ
 
     try:
         # stream file content to loader.store_zip which handles max-size checks
-        meta = model_loader.store_zip(file.file, filename)
+        meta = model_loader.store_zip(file.file, filename, settings=settings)
     except model_loader.UploadError as exc:
         msg = str(exc)
         # Map size-related to 413, other upload errors to 400
@@ -271,7 +284,7 @@ def upload_model(file: UploadFile = File(...), dep: None = Depends(auth_mod.requ
 
     # Attempt extraction and validation
     try:
-        version_dir = model_loader.extract(meta["zip_path"])
+        version_dir = model_loader.extract(meta["zip_path"], settings=settings)
     except model_loader.BundleValidationError as exc:
         try:
             inc_error("extract_failed")
@@ -294,9 +307,13 @@ def upload_model(file: UploadFile = File(...), dep: None = Depends(auth_mod.requ
     try:
         # If runtime factory available, pass it; else use a simple fake factory calling runtime_manager default
         if _rtf:
-            validation = model_loader.validate(version_dir, runtime_factory=_rtf)
+            validation = model_loader.validate(version_dir, runtime_factory=_rtf, settings=settings)
         else:
-            validation = model_loader.validate(version_dir, runtime_factory=lambda vd, labels: runtime_manager._runtime_factory("", vd, labels))
+            validation = model_loader.validate(
+                version_dir,
+                runtime_factory=lambda vd, labels: runtime_manager._runtime_factory("", vd, labels),
+                settings=settings,
+            )
     except Exception as exc:
         try:
             inc_error("validation_failed")
@@ -308,12 +325,16 @@ def upload_model(file: UploadFile = File(...), dep: None = Depends(auth_mod.requ
 
 
 @admin_router.post("/models/activate", response_model=schemas.ActivateAccepted, operation_id="admin_activate_model", tags=["admin"])
-def activate_model_request(payload: schemas.ActivateRequest = Body(...), dep: None = Depends(auth_mod.require_admin)):
+def activate_model_request(
+    request: Request,
+    payload: schemas.ActivateRequest = Body(...),
+    dep: None = Depends(auth_mod.require_admin),
+    settings: Settings = Depends(_resolve_settings),
+):
     """
     Enqueue background activation (warmup + atomic swap) for the latest version of the model_id.
     Returns accepted response immediately with state "warming".
     """
-    settings = get_settings()
     model_id = payload.model_id
 
     # Find latest version directory for model_id
@@ -372,12 +393,17 @@ def model_status(model_id: str, dep: None = Depends(auth_mod.require_admin)):
 
 
 @admin_router.delete("/models/{model_id}", operation_id="admin_delete_model", tags=["admin"])
-def delete_model(model_id: str, checksum: Optional[str] = None, dep: None = Depends(auth_mod.require_admin)):
+def delete_model(
+    request: Request,
+    model_id: str,
+    checksum: Optional[str] = None,
+    dep: None = Depends(auth_mod.require_admin),
+    settings: Settings = Depends(_resolve_settings),
+):
     """
     Delete a model version (by checksum) or all non-active versions for a model_id.
     Returns 200 on success. If the model/version is active, return 409 Conflict.
     """
-    settings = get_settings()
     base = settings.MODEL_STORAGE_PATH
     model_dir = os.path.join(base, model_id)
     if not os.path.isdir(model_dir):
@@ -516,7 +542,7 @@ async def admin_test_predict(payload: schemas.TestPredictRequest = Body(...), re
             raise_http_error(503, "runtime_not_ready", "model runtime not ready")
         if isinstance(exc, InferenceTimeout):
             # Admin route maps timeout -> 504 Gateway Timeout (per requirements)
-            raise_http_error(504, "inference_timeout", "inference timed out")
+            raise_http_error(504, "predict_timeout", "inference timed out")
         # generic inference error
         raise_http_error(500, "inference_error", "inference failed")
 
@@ -635,11 +661,6 @@ async def admin_submission(request: Request, file: UploadFile = File(...), dep: 
     try:
         # Attempt to read a single header line from the underlying file object.
         # Use synchronous file operations on UploadFile.file (usually SpooledTemporaryFile).
-        try:
-            pos = file.file.tell()
-        except Exception:
-            pos = None
-
         raw_header = file.file.readline()
         if isinstance(raw_header, bytes):
             header_line = raw_header.decode("utf-8", errors="replace")

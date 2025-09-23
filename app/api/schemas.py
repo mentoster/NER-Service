@@ -1,12 +1,11 @@
 """Pydantic v2 API schemas and OpenAPI examples for NER service."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from typing import List, Optional, Literal
 
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
 
 from app.core.settings import get_settings
 
@@ -76,6 +75,12 @@ class Span(BaseModel):
         # Ensure end_index > start_index handled in instance-level validator if needed.
         return v
 
+    @model_validator(mode="after")
+    def _check_bounds(self):
+        if self.end_index <= self.start_index:
+            raise ValueError("end_index must be greater than start_index")
+        return self
+
 
 class HealthResponse(BaseModel):
     model_config = ConfigDict(
@@ -91,7 +96,7 @@ class HealthResponse(BaseModel):
 
     status: Literal["ok", "degraded"]
     model_id: Optional[str] = None
-    backend: Optional[Literal["onnx", "hf"]] = None
+    backend: Optional[str] = None
     uptime_s: float = Field(..., ge=0.0)
 
 
@@ -176,7 +181,7 @@ class TestPredictResponse(BaseModel):
     spans: List[Span]
     latency_ms: float = Field(..., ge=0.0)
     model_id: Optional[str] = None
-    backend: Optional[Literal["onnx", "hf"]] = None
+    backend: Optional[str] = None
     debug: Optional[dict] = None
 
 

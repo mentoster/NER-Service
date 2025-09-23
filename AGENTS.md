@@ -13,13 +13,13 @@ Dev install: python -m pip install -e .[dev]
 
 Quick venv (recommended):
 
-- Create a local virtual environment (it already exists):
+- Create a local virtual environment:
   - Create: `python -m venv .venv` or `python3 -m venv .venv`
-  - Activate (bash): `source .venv/bin/activate` (a `.venv/` is already present — activate with this command)
+  - Activate (bash): `source .venv/bin/activate`
   - Upgrade pip and install dev deps: `python -m pip install -U pip && python -m pip install -e .[dev]`
   - Deactivate: `deactivate`
 
-  Note: this repository already contains a `.venv/` directory. Activate it with the command above. To recreate the venv (for example after removing it), run the create command and reinstall dev deps.
+Note: if a `.venv/` directory already exists, just activate it; otherwise, create it as above.
 
 Single-test example: pytest tests/test_public_api.py::test_predict_empty_whitespace_returns_empty (pytest-asyncio plugin required)
 

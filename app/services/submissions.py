@@ -8,7 +8,6 @@ import asyncio
 from typing import AsyncIterator, BinaryIO, Tuple, Optional, List
 
 from app.api.errors import raise_http_error
-from app.model import runtime_manager
 from app.model.postprocess import token_labels_to_spans, TokenLabel as PostTokenLabel
 from app.core.logging import get_logger
 from app.core import metrics as metrics_core
@@ -139,6 +138,11 @@ async def stream_submission_csv(stream: BinaryIO, runtime_manager, settings) -> 
         pred_start = time.perf_counter()
         try:
             tokens = await runtime.predict(query, timeout_ms=timeout_ms)
+            try:
+                elapsed_ms = (time.perf_counter() - pred_start) * 1000.0
+                metrics_core.observe_predict_latency(getattr(runtime, "model_id", None), elapsed_ms)
+            except Exception:
+                pass
         except Exception as exc:
             from app.model.runtime import RuntimeNotReady, InferenceTimeout, InferenceError  # type: ignore
 
@@ -153,7 +157,7 @@ async def stream_submission_csv(stream: BinaryIO, runtime_manager, settings) -> 
             if isinstance(exc, RuntimeNotReady):
                 err_code = "runtime_not_ready"
             elif isinstance(exc, InferenceTimeout):
-                err_code = "inference_timeout"
+                err_code = "predict_timeout"
             elif isinstance(exc, InferenceError):
                 err_code = "inference_error"
 

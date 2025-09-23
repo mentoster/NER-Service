@@ -13,7 +13,7 @@ async def test_fake_runtime_predict_returns_tokenlabels():
     result = await runtime.predict("Milk 2%", timeout_ms=1000)
     assert isinstance(result, list)
     assert len(result) == 2
-    for expect, got in zip(tokens, result):
+    for expect, got in zip(tokens, result, strict=True):
         assert got.text == expect.text
         assert got.start == expect.start
         assert got.end == expect.end

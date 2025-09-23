@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import BinaryIO, Callable, List, Optional, Sequence
 
 from app.core.logging import get_logger
-from app.core.settings import get_settings
+from app.core.settings import Settings, get_settings
 from app.model.runtime import BaseRuntime, InferenceError, InferenceTimeout, RuntimeNotReady
 from app.model.types import Label
 from app.model import runtime_manager
@@ -50,14 +50,15 @@ def _compute_sha256_bytesstream(b: bytes) -> str:
     return h.hexdigest()
 
 
-def store_zip(fileobj: BinaryIO, filename: str) -> dict:
+def store_zip(fileobj: BinaryIO, filename: str, settings: Settings | None = None) -> dict:
     """
     Store uploaded zip file, perform basic validations and compute checksum.
 
     Returns metadata dict: {"model_id","checksum","zip_path"}
     Raises UploadError on validation failures.
     """
-    settings = get_settings()
+    if settings is None:
+        settings = get_settings()
     max_bytes = int(settings.MAX_UPLOAD_MB) * 1024 * 1024
 
     # Read content into memory (tests use small zips). Use streaming read for safety when possible.
@@ -142,12 +143,13 @@ def _is_within_directory(directory: Path, target: Path) -> bool:
         return False
 
 
-def extract(zip_path: str) -> str:
+def extract(zip_path: str, settings: Settings | None = None) -> str:
     """
     Safely extract zip archive at zip_path into MODEL_STORAGE_PATH/<model_id>/<sha>/ and return version_dir.
     Prevents path traversal and uses atomic move.
     """
-    settings = get_settings()
+    if settings is None:
+        settings = get_settings()
     base = Path(settings.MODEL_STORAGE_PATH)
 
     zip_path_p = Path(zip_path)
@@ -250,13 +252,18 @@ def _read_json_file(path: Path) -> Optional[dict]:
         return None
 
 
-def validate(version_dir: str, runtime_factory: Callable[[str, Sequence[str]], BaseRuntime]) -> ValidationResult:
+def validate(
+    version_dir: str,
+    runtime_factory: Callable[[str, Sequence[str]], BaseRuntime],
+    settings: Settings | None = None,
+) -> ValidationResult:
     """
     Validate extracted version directory and persist validation.json.
 
     Returns ValidationResult dataclass.
     """
-    settings = get_settings()
+    if settings is None:
+        settings = get_settings()
     vd = Path(version_dir)
     errors: List[str] = []
     validated = False
@@ -286,11 +293,11 @@ def validate(version_dir: str, runtime_factory: Callable[[str, Sequence[str]], B
     if labels is None:
         errors.append("labels.json missing or unreadable")
     else:
-        if not isinstance(labels, list) or not all(isinstance(l, str) for l in labels):
+        if not isinstance(labels, list) or not all(isinstance(label, str) for label in labels):
             errors.append("labels.json must be a JSON array of strings")
         else:
             # enforce exact set
-            expected = {l.value for l in Label if l != Label.O}
+            expected = {label.value for label in Label if label != Label.O}
             provided = set(labels)
             if provided != expected:
                 errors.append(f"labels.json mismatch: expected {sorted(expected)}, got {sorted(provided)}")
@@ -380,18 +387,20 @@ def validate(version_dir: str, runtime_factory: Callable[[str, Sequence[str]], B
             # Attempt predictable short inference; pick canonical string
             canonical = "1 л"
             try:
-                # If runtime.predict is coroutine, run it
-                coro = runtime.predict(canonical, timeout_ms)
-                if asyncio.iscoroutine(coro):
-                    tokens = asyncio.run(coro)
+                result = runtime.predict(canonical, timeout_ms)
+                if asyncio.iscoroutine(result):
+                    tokens = asyncio.run(result)
                 else:
-                    # in case implementation is sync
-                    tokens = coro
+                    _logger.warning(
+                        "runtime predict returned non-coroutine",
+                        extra={"runtime": getattr(runtime, "name", type(runtime).__name__)},
+                    )
+                    tokens = result
                 if not tokens:
                     errors.append("smoke inference returned no tokens")
                 else:
                     validated = True
-            except InferenceTimeout as e:
+            except InferenceTimeout:
                 errors.append("smoke inference timeout")
             except RuntimeNotReady:
                 errors.append("runtime not ready during smoke inference")
@@ -400,7 +409,7 @@ def validate(version_dir: str, runtime_factory: Callable[[str, Sequence[str]], B
             except Exception:
                 errors.append("unexpected error during smoke inference")
         except Exception as exc:
-            errors.append(f"failed to initialize runtime: {str(exc)}")
+            errors.append(f"failed to initialize runtime: {exc}")
 
     # Persist validation.json atomically
     checked_at = datetime.now(timezone.utc).isoformat()

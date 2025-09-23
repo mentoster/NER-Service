@@ -1,6 +1,4 @@
 import pytest
-import json
-from types import SimpleNamespace
 
 from httpx import AsyncClient, ASGITransport
 
@@ -24,7 +22,7 @@ async def test_submission_happy_path_streams_csv(monkeypatch):
             self.model_id = "m-test"
             self.backend = "fake"
 
-        async def predict(self, text: str, timeout_ms: int):
+        async def predict(self, text: str, _timeout_ms: int):
             if "молоко" in text:
                 return [TokenLabel(text="молоко", start=0, end=6, label=Label.TYPE)]
             if "йогурт" in text:
@@ -80,13 +78,12 @@ async def test_submission_handles_timeouts_and_records_errors(monkeypatch):
     csv_bytes = "id;search_query\n1;slow query\n".encode("utf-8")
     headers = {"x-api-key": "secret"}
     # Ensure the app state has the settings instance so route reads the PREDICT_TIMEOUT_MS
-    app.state.settings = settings
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver", headers=headers) as client:
         r = await client.post("/api/admin/submission", files={"file": ("input.csv", csv_bytes, "text/csv")})
         assert r.status_code == 200
         text = r.content.decode("utf-8")
         # The per-row error column should indicate a timeout
-        assert "inference_timeout" in text or "inference_failed" in text
+        assert "predict_timeout" in text or "inference_failed" in text
 
 
 @pytest.mark.asyncio

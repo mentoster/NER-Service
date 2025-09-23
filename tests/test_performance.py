@@ -58,7 +58,7 @@ async def test_sync_predict_offloaded_keeps_event_loop_responsive(monkeypatch):
             self.model_id = "sync-block"
             self.backend = "sync"
 
-        def predict(self, text: str, timeout_ms: int):
+        def predict(self, text: str, _timeout_ms: int):
             # CPU-bound work (simulate heavy compute)
             s = 0
             for i in range(5_000_00):
@@ -78,7 +78,7 @@ async def test_sync_predict_offloaded_keeps_event_loop_responsive(monkeypatch):
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
             # health endpoint should be fast even while predict runs
             start = time.perf_counter()
-            r = await client.get("/health/liveness")
+            r = await client.get(settings.HEALTH_LIVENESS_PATH)
             elapsed = time.perf_counter() - start
             return r.status_code, elapsed
 
@@ -116,7 +116,7 @@ async def test_concurrent_predicts_with_slow_runtime_do_not_deadlock(monkeypatch
             self.model_id = "very-slow"
             self.backend = "fake"
 
-        async def predict(self, text: str, timeout_ms: int):
+        async def predict(self, text: str, _timeout_ms: int):
             # Sleep longer than timeout to cause timeouts
             await asyncio.sleep(0.5)
             return [TokenLabel(text=text, start=0, end=len(text), label=Label.O)]
