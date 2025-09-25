@@ -183,6 +183,46 @@ class TestPredictResponse(BaseModel):
     debug: Optional[dict] = None
 
 
+class PredictLogEntry(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "timestamp": "2025-01-01T10:00:00.123",
+                "request_id": "c1f9d5d4-5f6f-4a1a-9d1b-123456789abc",
+                "client_ip": "203.0.113.10",
+                "forwarded_for": "198.51.100.1",
+                "model_id": "model-v1",
+                "backend": "onnx",
+                "status_code": 200,
+                "latency_ms": 42.7,
+                "input_sha256": "a5f1d0...",
+                "input_preview": "молоко пастеризованное",
+                "error_code": None,
+                "response_size": 512,
+            }
+        }
+    )
+
+    timestamp: datetime
+    request_id: str
+    client_ip: Optional[str] = None
+    forwarded_for: Optional[str] = None
+    model_id: Optional[str] = None
+    backend: Optional[str] = None
+    status_code: int
+    latency_ms: float
+    input_sha256: str
+    input_preview: Optional[str] = None
+    error_code: Optional[str] = None
+    response_size: int
+
+
+class PredictLogListResponse(BaseModel):
+    entries: List[PredictLogEntry]
+    next_cursor: Optional[str] = None
+    has_more: bool = False
+
+
 class ErrorInfo(BaseModel):
     code: str
     message: str
@@ -208,6 +248,8 @@ __all__ = [
     "HealthResponse",
     "ModelItem",
     "ModelStatus",
+    "PredictLogEntry",
+    "PredictLogListResponse",
     "PredictRequest",
     "Span",
     "TestPredictRequest",

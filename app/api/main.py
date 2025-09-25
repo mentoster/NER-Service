@@ -8,7 +8,7 @@ import logging
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from fastapi import FastAPI
 
@@ -17,6 +17,9 @@ from app.core.settings import Settings, get_settings
 from app.model.types import Label
 
 logger = get_logger(__name__)
+
+if TYPE_CHECKING:
+    from app.services.predict_logging import PredictLogService
 
 _start_time: Optional[float] = None
 _ready: bool = True
@@ -256,6 +259,42 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             except Exception:
                 pass
 
+        predict_logger = getattr(app.state, "predict_logger", None)
+        predict_logger_started = False
+        if predict_logger and getattr(predict_logger, "enabled", False):
+            try:
+                started = await predict_logger.start()
+                predict_logger_started = bool(started)
+                if predict_logger_started:
+                    logger.info(
+                        "predict logging service started",
+                        extra={
+                            "event": "predict_logging_started",
+                            "path": getattr(settings, "PREDICT_LOG_DIR", ""),
+                            "request_id": None,
+                        },
+                    )
+            except Exception as exc:  # pragma: no cover - defensive logging
+                logger.warning(
+                    "predict logging start failed",
+                    extra={
+                        "event": "predict_logging_unavailable",
+                        "reason": "start_failed",
+                        "error": repr(exc),
+                        "request_id": None,
+                    },
+                )
+                app.state.predict_logger = None
+                app.state.predict_logging_enabled = False
+                app.state.predict_logger_started = False
+                predict_logger = None
+            else:
+                app.state.predict_logging_enabled = predict_logger_started
+                app.state.predict_logger_started = predict_logger_started
+        else:
+            app.state.predict_logging_enabled = False
+            app.state.predict_logger_started = False
+
         activation_task = getattr(app.state, "runtime_activation_task", None)
         if activation_task is not None:
             try:
@@ -310,7 +349,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
-            pass
+            if predict_logger and predict_logger_started:
+                try:
+                    await predict_logger.shutdown()
+                except Exception:  # pragma: no cover - defensive logging
+                    logger.warning(
+                        "predict logging shutdown failed",
+                        extra={"event": "predict_logging_shutdown_failed", "request_id": None},
+                    )
+                finally:
+                    app.state.predict_logger_started = False
+                    app.state.predict_logging_enabled = False
 
     # Configure OpenAPI and docs URLs based on settings.ENABLE_OPENAPI_UI (dev toggle).
     openapi_url = "/openapi.json"
@@ -327,6 +376,78 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Expose the resolved settings on app.state so route handlers and dependencies
     # can prefer the factory-provided Settings instance (useful for tests).
     app.state.settings = settings
+
+    predict_logger_service: "PredictLogService | None" = None
+    if getattr(settings, "PREDICT_LOGGING_ENABLED", False):
+        # Safely obtain and validate the configured directory path without
+        # directly accessing attributes that may be absent in some Settings
+        # instances used by tests.
+        candidate_path = getattr(settings, "PREDICT_LOG_DIR", None)
+        # Basic validation: must be a non-empty string
+        if not candidate_path or not isinstance(candidate_path, str) or not candidate_path.strip():
+            logger.warning(
+                "predict logging disabled",
+                extra={
+                    "event": "predict_logging_unavailable",
+                    "reason": "invalid_path",
+                    "path": candidate_path or "",
+                    "request_id": None,
+                },
+            )
+        else:
+            try:
+                from app.services.predict_logging import PredictLogService  # local import to avoid startup overhead
+            except Exception as exc:  # pragma: no cover - defensive logging
+                logger.warning(
+                    "predict logging unavailable",
+                    extra={
+                        "event": "predict_logging_unavailable",
+                        "reason": "import_failed",
+                        "error": repr(exc),
+                        "path": candidate_path,
+                        "request_id": None,
+                    },
+                )
+            else:
+                # Pass the validated path variable to the service so code does not
+                # directly reference settings attributes later on.
+                try:
+                    candidate = PredictLogService(candidate_path)
+                except Exception as exc:  # pragma: no cover - defensive logging
+                    logger.warning(
+                        "predict logging initialization failed",
+                        extra={
+                            "event": "predict_logging_unavailable",
+                            "reason": "init_failed",
+                            "path": candidate_path,
+                            "error": repr(exc),
+                            "request_id": None,
+                        },
+                    )
+                else:
+                    if candidate.enabled:
+                        predict_logger_service = candidate
+                        logger.info(
+                            "predict logging enabled",
+                            extra={
+                                "event": "predict_logging_enabled",
+                                "path": str(candidate_path),
+                                "request_id": None,
+                            },
+                        )
+                    else:
+                        logger.warning(
+                            "predict logging disabled",
+                            extra={
+                                "event": "predict_logging_unavailable",
+                                "reason": "service_disabled",
+                                "path": str(candidate_path),
+                                "request_id": None,
+                            },
+                        )
+    app.state.predict_logger = predict_logger_service
+    app.state.predict_logging_enabled = bool(predict_logger_service)
+    app.state.predict_logger_started = False
 
     # Seed runtime activation state for tests that inspect app.state before startup.
     activation_seed: Dict[str, Any] = {"errors": []}
@@ -494,6 +615,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         pass
 
     return app
+
+
+def get_predict_logger(app: FastAPI) -> "PredictLogService | None":
+    """Helper accessor for the predict logging service attached to app state."""
+
+    return getattr(app.state, "predict_logger", None)
 
 
 # Expose a default app instance for simple `uvicorn app.api.main:app` usage.
