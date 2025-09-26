@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from functools import lru_cache
 import json
+import logging
+import os
+from pathlib import Path
 from typing import List, Optional, Iterable
 
 from dotenv import load_dotenv
@@ -65,6 +68,11 @@ class Settings(BaseSettings):
     ENABLE_OPENAPI_UI: bool = Field(False)
     # Toggle regex-based fallback merging with model spans. Tests may override this.
     ENABLE_REGEX_FALLBACK: bool = Field(True)
+    # Predict logging controls
+    PREDICT_LOGGING_ENABLED: bool = Field(False)
+    PREDICT_LOG_DIR: str = Field("./logs/predict")
+    PREDICT_LOG_INCLUDE_BODY_PREVIEW: bool = Field(False)
+    PREDICT_LOG_PREVIEW_MAX_CHARS: int = Field(120, ge=0)
 
     # Health / liveness configuration
     # Optional memory usage threshold in megabytes for liveness checks. When set,
@@ -137,6 +145,49 @@ class Settings(BaseSettings):
             raise ConfigurationError("SESSION_TTL_H", "must be > 0")
         if self.WORKERS <= 0:
             raise ConfigurationError("WORKERS", "must be > 0")
+        self._ensure_predict_log_dir()
+
+    def _ensure_predict_log_dir(self) -> None:
+        """Create and validate the predict logging directory when enabled."""
+        if not self.PREDICT_LOGGING_ENABLED:
+            return
+
+        raw_value = self.PREDICT_LOG_DIR
+        try:
+            path = Path(raw_value).expanduser()
+        except Exception as exc:  # pragma: no cover - defensive path parsing
+            self._disable_predict_logging("invalid_path", raw_value, exc)
+            return
+
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+        except Exception as exc:
+            self._disable_predict_logging("create_failed", str(path), exc)
+            return
+
+        if not path.is_dir():
+            self._disable_predict_logging("not_directory", str(path))
+            return
+
+        resolved = path.resolve()
+        if not os.access(resolved, os.W_OK | os.X_OK):
+            self._disable_predict_logging("not_writable", str(resolved))
+            return
+
+        object.__setattr__(self, "PREDICT_LOG_DIR", str(resolved))
+
+    def _disable_predict_logging(self, reason: str, path_value: str, exc: Exception | None = None) -> None:
+        """Disable predict logging and emit a structured warning."""
+        object.__setattr__(self, "PREDICT_LOGGING_ENABLED", False)
+        logger = logging.getLogger("PredictLogging")
+        extra = {
+            "event": "predict_logging_disabled",
+            "reason": reason,
+            "path": str(path_value),
+        }
+        if exc is not None:
+            extra["error"] = repr(exc)
+        logger.warning("predict_logging_disabled", extra=extra)
 
     def sanitized_dict(self, hide_keys: Iterable[str] | None = None) -> dict:
         """

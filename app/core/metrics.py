@@ -96,6 +96,30 @@ errors_total = Counter(
     registry=registry,
 )
 
+predict_logs_written = Counter(
+    "predict_logs_written",
+    "Total predict log records successfully written (exposed as predict_logs_written_total)",
+    registry=registry,
+)
+
+predict_logs_failed = Counter(
+    "predict_logs_failed",
+    "Total predict log records that failed to persist (exposed as predict_logs_failed_total)",
+    registry=registry,
+)
+
+predict_logs_dropped = Counter(
+    "predict_logs_dropped",
+    "Total predict log records dropped due to backpressure (exposed as predict_logs_dropped_total)",
+    registry=registry,
+)
+
+predict_log_queue_depth = Gauge(
+    "predict_log_queue_depth",
+    "Current predict logging queue depth",
+    registry=registry,
+)
+
 def set_process_uptime(uptime_s: float) -> None:
     """
     Set the process uptime gauge to the provided monotonic uptime value (seconds).
@@ -154,6 +178,34 @@ def inc_error(err_type: str) -> None:
     """
     try:
         errors_total.labels(type=str(err_type)).inc()
+    except Exception:
+        return
+
+
+def inc_predict_log_written(count: int = 1) -> None:
+    try:
+        predict_logs_written.inc(max(count, 0))
+    except Exception:
+        return
+
+
+def inc_predict_log_failed(count: int = 1) -> None:
+    try:
+        predict_logs_failed.inc(max(count, 0))
+    except Exception:
+        return
+
+
+def inc_predict_log_dropped(count: int = 1) -> None:
+    try:
+        predict_logs_dropped.inc(max(count, 0))
+    except Exception:
+        return
+
+
+def set_predict_log_queue_depth(value: int) -> None:
+    try:
+        predict_log_queue_depth.set(max(value, 0))
     except Exception:
         return
 
@@ -278,6 +330,9 @@ class _AliasCollector:
 try:
     registry.register(_AliasCollector(http_requests_total, "http_requests_total"))
     registry.register(_AliasCollector(errors_total, "errors_total"))
+    registry.register(_AliasCollector(predict_logs_written, "predict_logs_written_total"))
+    registry.register(_AliasCollector(predict_logs_failed, "predict_logs_failed_total"))
+    registry.register(_AliasCollector(predict_logs_dropped, "predict_logs_dropped_total"))
 except Exception:
     # Best-effort registration; do not fail application startup on registration errors.
     pass
@@ -291,12 +346,20 @@ __all__ = [
     "active_model_info",
     "process_uptime_seconds",
     "errors_total",
+    "predict_logs_written",
+    "predict_logs_failed",
+    "predict_logs_dropped",
+    "predict_log_queue_depth",
     "inc_http_request",
     "observe_request_latency",
     "observe_predict_latency",
     "set_active_model",
     "set_process_uptime",
     "inc_error",
+    "inc_predict_log_written",
+    "inc_predict_log_failed",
+    "inc_predict_log_dropped",
+    "set_predict_log_queue_depth",
     "generate_latest_metrics",
     "CONTENT_TYPE_LATEST",
 ]

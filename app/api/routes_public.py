@@ -1,8 +1,13 @@
 from __future__ import annotations
 
 from typing import List, Optional
+from app.model.runtime import RuntimeNotReady, InferenceTimeout, InferenceError
 import time
 import asyncio
+import hashlib
+import json
+from datetime import datetime
+from uuid import uuid4
 
 from fastapi import APIRouter, Request
 
@@ -15,8 +20,69 @@ from app.core.logging import get_logger
 from app.model import runtime_manager
 from app.model.postprocess import token_labels_to_spans, TokenLabel as PostTokenLabel
 from app.model.regex_fallback import detect_fallback, merge_with_model_spans
+from app.services.predict_logging import PredictLogRecord
 
 _logger = get_logger(__name__)
+
+
+def _schedule_predict_log(
+    request: Request,
+    settings,
+    *,
+    input_text: str,
+    runtime,
+    latency_ms: float,
+    status_code: int,
+    error_code: Optional[str],
+    response_size: int,
+) -> None:
+    service = getattr(request.app.state, "predict_logger", None)
+    if service is None or not getattr(request.app.state, "predict_logger_started", False):
+        return
+
+    try:
+        request_state = getattr(request, "state", None)
+        request_id = getattr(request_state, "request_id", None) or str(uuid4())
+        client = getattr(request, "client", None)
+        client_ip = getattr(client, "host", None) if client else None
+        forwarded_for = request.headers.get("x-forwarded-for")
+
+        input_hash = hashlib.sha256(input_text.encode("utf-8")).hexdigest()
+        preview: Optional[str] = None
+        try:
+            if getattr(settings, "PREDICT_LOG_INCLUDE_BODY_PREVIEW", False):
+                max_chars = max(0, int(getattr(settings, "PREDICT_LOG_PREVIEW_MAX_CHARS", 0)))
+                if max_chars > 0:
+                    preview = input_text[:max_chars]
+        except Exception:
+            preview = None
+
+        model_id = getattr(runtime, "model_id", None) if runtime is not None else getattr(settings, "DEFAULT_MODEL_ID", None)
+        backend = getattr(runtime, "backend", None) if runtime is not None else getattr(settings, "MODEL_BACKEND", None)
+
+        record = PredictLogRecord(
+            timestamp=datetime.utcnow(),
+            request_id=str(request_id),
+            client_ip=client_ip,
+            forwarded_for=forwarded_for,
+            input_sha256=input_hash,
+            input_preview=preview,
+            model_id=model_id,
+            backend=backend,
+            latency_ms=float(latency_ms),
+            status_code=int(status_code),
+            error_code=error_code,
+            response_size=int(response_size),
+        )
+    except Exception:
+        return
+
+    try:
+        asyncio.create_task(service.enqueue(record))
+    except Exception:
+        # logging must not impact request handling
+        pass
+
 
 # Public router exported for inclusion in app factory
 public_router = APIRouter()
@@ -40,33 +106,60 @@ async def predict(payload: schemas.PredictRequest, request: Request):
       - Postprocesses token labels -> spans and optionally applies regex fallback.
       - Observes predict latency metric.
     """
-    # Prefer settings injected on the FastAPI app instance (used in tests); fall back to global settings.
     settings = getattr(request.app.state, "settings", get_settings())
-    # Use validated payload from Pydantic model
-    text = payload.input or ""
-    if not isinstance(text, str):
-        raise_http_error(400, "invalid_request", "'input' must be a string")
+    raw_input = payload.input
+    text = raw_input if isinstance(raw_input, str) else ("" if raw_input is None else str(raw_input))
     text = text.strip()
-
-    # Empty input -> short-circuit
-    if text == "":
-        return []
-
-    # Leave MAX_INPUT_LEN enforcement to validators; fallback best-effort
-    max_len = getattr(settings, "MAX_INPUT_LEN", 4096)
-    if len(text) > int(max_len):
-        # Best-effort: still return 413 for very large inputs
-        raise_http_error(413, "input_too_long", f"input length must be <= {max_len}")
-
     start = time.perf_counter()
 
-    runtime = runtime_manager.get_active_runtime()
-    # runtime may be None or have a readiness flag
-    if runtime is None or (hasattr(runtime, "ready") and not getattr(runtime, "ready", True)):
-        return error_response("runtime_unavailable", "model runtime is not available", 503)
+    def log_predict(
+        status_code: int,
+        error_code: Optional[str],
+        response_bytes: int,
+        runtime_ref,
+        latency_override: Optional[float] = None,
+    ) -> None:
+        try:
+            latency_ms = latency_override if latency_override is not None else (time.perf_counter() - start) * 1000.0
+            _schedule_predict_log(
+                request=request,
+                settings=settings,
+                input_text=text,
+                runtime=runtime_ref,
+                latency_ms=latency_ms,
+                status_code=status_code,
+                error_code=error_code,
+                response_size=response_bytes,
+            )
+        except Exception:
+            # logging must never disrupt request handling
+            pass
 
-    # Call runtime.predict (runtime implementations may be async or synchronous).
-    # Avoid calling sync implementations directly on the event loop by offloading them.
+    if not isinstance(raw_input, str):
+        error_body = {"error": {"code": "invalid_request", "message": "'input' must be a string"}}
+        response_bytes = len(json.dumps(error_body, ensure_ascii=False).encode("utf-8"))
+        log_predict(400, "invalid_request", response_bytes, runtime_ref=None)
+        raise_http_error(400, "invalid_request", "'input' must be a string")
+
+    if text == "":
+        response_bytes = len(json.dumps([], ensure_ascii=False).encode("utf-8"))
+        log_predict(200, None, response_bytes, runtime_ref=None)
+        return []
+
+    max_len = getattr(settings, "MAX_INPUT_LEN", 4096)
+    if len(text) > int(max_len):
+        error_body = {"error": {"code": "input_too_long", "message": f"input length must be <= {max_len}"}}
+        response_bytes = len(json.dumps(error_body, ensure_ascii=False).encode("utf-8"))
+        log_predict(413, "input_too_long", response_bytes, runtime_ref=None)
+        raise_http_error(413, "input_too_long", f"input length must be <= {max_len}")
+
+    runtime = runtime_manager.get_active_runtime()
+    if runtime is None or (hasattr(runtime, "ready") and not getattr(runtime, "ready", True)):
+        response = error_response("runtime_unavailable", "model runtime is not available", 503)
+        response_bytes = len(getattr(response, "body", b"") or b"")
+        log_predict(503, "runtime_unavailable", response_bytes, runtime_ref=runtime)
+        return response
+
     try:
         timeout_ms = int(getattr(settings, "PREDICT_TIMEOUT_MS", 5000))
         timeout_s = timeout_ms / 1000.0
@@ -76,7 +169,6 @@ async def predict(payload: schemas.PredictRequest, request: Request):
         if _inspect.iscoroutinefunction(pred_fn):
             result = await asyncio.wait_for(pred_fn(text, timeout_ms), timeout=timeout_s)
         else:
-            # Offload synchronous predict to a thread to keep event loop responsive.
             result = await asyncio.wait_for(asyncio.to_thread(pred_fn, text, timeout_ms), timeout=timeout_s)
 
         if _inspect.isawaitable(result):
@@ -84,39 +176,44 @@ async def predict(payload: schemas.PredictRequest, request: Request):
         else:
             tokens = result
     except Exception as exc:
-        # Ensure the mapping logic itself cannot raise and leak exceptions to ASGI middleware.
         try:
-            # Log the caught exception for debugging mapping behavior (temporary)
-            try:
-                _logger.exception("predict handler caught exception", extra={"exc_type": type(exc).__name__, "exc": repr(exc)})
-            except Exception:
-                pass
+            _logger.exception(
+                "predict handler caught exception",
+                extra={"exc_type": type(exc).__name__, "exc": repr(exc)},
+            )
+        except Exception:
+            pass
 
-            # Map runtime exceptions to consistent error envelopes and increment metrics
-            from app.model.runtime import RuntimeNotReady, InferenceTimeout, InferenceError
+    # runtime-specific exceptions imported at module level
 
-            elapsed_ms = (time.perf_counter() - start) * 1000.0
-            try:
-                metrics.observe_predict_latency(getattr(runtime, "model_id", None), elapsed_ms)
-            except Exception:
-                pass
+        elapsed_ms = (time.perf_counter() - start) * 1000.0
+        try:
+            metrics.observe_predict_latency(getattr(runtime, "model_id", None), elapsed_ms)
+        except Exception:
+            pass
 
-            # best-effort increment error metric (do not crash on metrics failures)
-            try:
-                from app.core.metrics import inc_error as _inc_error
-            except Exception:
-                _inc_error = None
+        try:
+            from app.core.metrics import inc_error as _inc_error
+        except Exception:
+            _inc_error = None
 
+        def respond(code: str, message: str, http_status: int, inc_key: Optional[str] = None):
+            if inc_key and _inc_error:
+                try:
+                    _inc_error(inc_key)
+                except Exception:
+                    pass
+            response = error_response(code, message, http_status)
+            response_bytes = len(getattr(response, "body", b"") or b"")
+            log_predict(http_status, code, response_bytes, runtime, latency_override=elapsed_ms)
+            return response
+
+        try:
             if isinstance(exc, RuntimeNotReady):
-                if _inc_error:
-                    try:
-                        _inc_error("runtime_not_ready")
-                    except Exception:
-                        pass
-                return error_response("runtime_not_ready", "model runtime not ready", 503)
+                return respond("runtime_not_ready", "model runtime not ready", 503, inc_key="runtime_not_ready")
 
-            # Map coroutine/outer timeouts to predict timeout semantics as well.
-            import concurrent.futures as _concfut  # local import for compatibility checks
+            import concurrent.futures as _concfut
+
             timeout_types = (
                 InferenceTimeout,
                 asyncio.TimeoutError,
@@ -125,63 +222,46 @@ async def predict(payload: schemas.PredictRequest, request: Request):
                 getattr(_concfut, "TimeoutError", TimeoutError),
             )
             if isinstance(exc, timeout_types):
-                if _inc_error:
-                    try:
-                        _inc_error("predict_timeout")
-                    except Exception:
-                        pass
-                # Use 504 Gateway Timeout semantics for prediction timeouts
-                return error_response("predict_timeout", "inference timed out", 504)
+                return respond("predict_timeout", "inference timed out", 504, inc_key="predict_timeout")
 
             if isinstance(exc, InferenceError):
-                if _inc_error:
-                    try:
-                        _inc_error("inference_error")
-                    except Exception:
-                        pass
-                # Treat runtime errors as bad gateway
-                return error_response("inference_error", "inference failed", 502)
+                return respond("inference_error", "inference failed", 502, inc_key="inference_error")
 
-            # Fallback generic mapping
-            if _inc_error:
-                try:
-                    _inc_error("inference_error")
-                except Exception:
-                    pass
-            return error_response("inference_error", "inference failed", 502)
+            return respond("inference_error", "inference failed", 502, inc_key="inference_error")
         except Exception:
-            # Defensive fallback: if anything goes wrong while handling the original exception,
-            # log and return a sanitized 502 response so the middleware does not convert to 500.
             try:
                 _logger.exception("predict handler mapping failed", extra={"orig_exc_type": type(exc).__name__})
             except Exception:
                 pass
-            return error_response("inference_error", "inference failed", 502)
+            fallback_response = error_response("inference_error", "inference failed", 502)
+            response_bytes = len(getattr(fallback_response, "body", b"") or b"")
+            log_predict(502, "inference_error", response_bytes, runtime, latency_override=elapsed_ms)
+            return fallback_response
 
-    # Record prediction latency
     latency_ms = (time.perf_counter() - start) * 1000.0
     try:
         metrics.observe_predict_latency(getattr(runtime, "model_id", None), latency_ms)
     except Exception:
-        # metrics must not impact response
         pass
 
-    # Convert runtime TokenLabel -> postprocess.TokenLabel (string label)
     post_tokens: List[PostTokenLabel] = []
-    # runtime token may be dataclass TokenLabel from app.model.types
     for t in tokens:
-        # label may be enum or string
         lbl = getattr(t, "label", None)
         if hasattr(lbl, "value"):
             label_str = lbl.value
         else:
             label_str = str(lbl)
-        post_tokens.append(PostTokenLabel(text=getattr(t, "text", ""), start=int(getattr(t, "start", 0)), end=int(getattr(t, "end", 0)), label=label_str))
+        post_tokens.append(
+            PostTokenLabel(
+                text=getattr(t, "text", ""),
+                start=int(getattr(t, "start", 0)),
+                end=int(getattr(t, "end", 0)),
+                label=label_str,
+            )
+        )
 
-    # Convert token labels to spans
     spans = token_labels_to_spans(post_tokens, source_text=text)
 
-    # Optional regex fallback merge
     try:
         enable_fallback = getattr(settings, "ENABLE_REGEX_FALLBACK", True)
     except Exception:
@@ -192,11 +272,16 @@ async def predict(payload: schemas.PredictRequest, request: Request):
             fallback_tokens = detect_fallback(text)
             spans = merge_with_model_spans(spans, fallback_tokens, source_text=text)
         except Exception:
-            # best-effort: fallback errors must not break main flow
             pass
 
-    # Serialize to Pydantic schema objects (will be JSON-serializable)
-    result = [schemas.Span(start_index=s.start_index, end_index=s.end_index, entity=s.entity) for s in spans]
+    spans_payload = [
+        {"start_index": s.start_index, "end_index": s.end_index, "entity": s.entity}
+        for s in spans
+    ]
+    response_bytes = len(json.dumps(spans_payload, ensure_ascii=False).encode("utf-8"))
+    log_predict(200, None, response_bytes, runtime, latency_override=latency_ms)
+
+    result = [schemas.Span(**span_dict) for span_dict in spans_payload]
     return result
 
 

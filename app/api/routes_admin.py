@@ -8,9 +8,10 @@ import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Optional, Sequence
+from typing import Iterator, List, Optional, Sequence
 
 from fastapi import APIRouter, Response, Depends, Body, Request, UploadFile, File, status
+from fastapi.responses import StreamingResponse
 
 # Import Prometheus helpers from core.metrics (best-effort)
 try:
@@ -36,6 +37,70 @@ admin_router = APIRouter(prefix="/api/admin", tags=["Admin"])
 
 def _resolve_settings(request: Request) -> Settings:
     return getattr(request.app.state, "settings", None) or get_settings()
+
+
+def _ensure_predict_logging_enabled(request: Request) -> tuple[Settings, Path]:
+    settings = _resolve_settings(request)
+    if not getattr(settings, "PREDICT_LOGGING_ENABLED", False):
+        raise_http_error(404, "predict_logging_disabled", "predict logging is not enabled")
+    log_dir_str = getattr(settings, "PREDICT_LOG_DIR", None)
+    if not log_dir_str:
+        raise_http_error(404, "predict_logging_unavailable", "predict log directory not configured")
+    log_dir = Path(log_dir_str).expanduser()
+    if not log_dir.exists() or not log_dir.is_dir():
+        raise_http_error(404, "predict_logging_unavailable", "predict log directory not found")
+    return settings, log_dir
+
+
+def _iter_predict_log_files(log_dir: Path, reverse: bool = True) -> List[Path]:
+    files: List[tuple[int, int, Path]] = []
+    for path in log_dir.glob("predict-log-*.jsonl"):
+        name = path.name
+        if not name.startswith("predict-log-") or not name.endswith(".jsonl"):
+            continue
+        body = name[len("predict-log-") : -len(".jsonl")]
+        index = 0
+        if "-" in body:
+            date_part, idx_part = body.split("-", 1)
+        else:
+            date_part, idx_part = body, "0"
+        try:
+            date_key = int(date_part)
+        except ValueError:
+            continue
+        try:
+            index = int(idx_part)
+        except ValueError:
+            index = 0
+        files.append((date_key, index, path))
+    files.sort(key=lambda item: (item[0], item[1]), reverse=reverse)
+    return [path for _, _, path in files]
+
+
+def _iter_jsonl_reverse(path: Path, chunk_size: int = 8192):
+    with path.open("rb") as fh:
+        fh.seek(0, os.SEEK_END)
+        file_size = fh.tell()
+        if file_size == 0:
+            return
+        buffer = b""
+        pos = file_size
+        while pos > 0:
+            read_size = chunk_size if pos >= chunk_size else pos
+            pos -= read_size
+            fh.seek(pos)
+            chunk = fh.read(read_size)
+            buffer = chunk + buffer
+            lines = buffer.split(b"\n")
+            buffer = lines[0]
+            for part in reversed(lines[1:]):
+                text = part.decode("utf-8", errors="replace").strip()
+                if text:
+                    yield text
+        if buffer:
+            text = buffer.decode("utf-8", errors="replace").strip()
+            if text:
+                yield text
 
 
 @admin_router.post("/login", operation_id="admin_login", tags=["admin"])
@@ -146,6 +211,165 @@ def admin_logs(request: Request, level: Optional[str] = None, limit: int = 100, 
         raise_http_error(500, "log_read_failed", "failed to read logs")
 
     return entries
+
+
+@admin_router.get("/predict-logs", response_model=schemas.PredictLogListResponse, operation_id="admin_predict_logs", tags=["admin"])
+def list_predict_logs(
+    request: Request,
+    limit: int = 100,
+    cursor: Optional[str] = None,
+    dep: None = Depends(auth_mod.require_admin),
+):
+    _, log_dir = _ensure_predict_logging_enabled(request)
+
+    try:
+        limit = int(limit)
+    except Exception:
+        raise_http_error(400, "invalid_parameter", "limit must be an integer")
+    if limit <= 0:
+        raise_http_error(400, "invalid_parameter", "limit must be > 0")
+    if limit > 1000:
+        raise_http_error(400, "invalid_parameter", "limit must be <= 1000")
+
+    cursor_dt: Optional[datetime] = None
+    if cursor:
+        try:
+            cursor_dt = datetime.fromisoformat(cursor)
+        except Exception:
+            raise_http_error(400, "invalid_parameter", "cursor must be ISO-8601 timestamp")
+
+    files = _iter_predict_log_files(log_dir, reverse=True)
+    entries: List[schemas.PredictLogEntry] = []
+
+    for path in files:
+        try:
+            for line in _iter_jsonl_reverse(path):
+                try:
+                    data = json.loads(line)
+                except Exception:
+                    try:
+                        inc_error("predict_log_read")
+                    except Exception:
+                        pass
+                    continue
+
+                ts_str = data.get("timestamp")
+                if not ts_str:
+                    continue
+                try:
+                    ts_val = datetime.fromisoformat(ts_str)
+                except Exception:
+                    continue
+                if cursor_dt and ts_val >= cursor_dt:
+                    continue
+
+                try:
+                    entry = schemas.PredictLogEntry(
+                        timestamp=ts_val,
+                        request_id=str(data.get("request_id", "")),
+                        client_ip=data.get("client_ip"),
+                        forwarded_for=data.get("forwarded_for"),
+                        model_id=data.get("model_id"),
+                        backend=data.get("backend"),
+                        status_code=int(data.get("status_code", 0)),
+                        latency_ms=float(data.get("latency_ms", 0.0)),
+                        input_sha256=str(data.get("input_sha256", "")),
+                        input_preview=data.get("input_preview"),
+                        error_code=data.get("error_code"),
+                        response_size=int(data.get("response_size", 0)),
+                    )
+                except Exception:
+                    continue
+
+                entries.append(entry)
+                if len(entries) >= limit + 1:
+                    break
+        except Exception:
+            try:
+                inc_error("predict_log_read")
+            except Exception:
+                pass
+        if len(entries) >= limit + 1:
+            break
+
+    has_more = False
+    next_cursor: Optional[str] = None
+    if len(entries) > limit:
+        has_more = True
+        overflow = entries[limit]
+        next_cursor = overflow.timestamp.isoformat()
+    entries = entries[:limit]
+
+    return schemas.PredictLogListResponse(entries=entries, next_cursor=next_cursor, has_more=has_more)
+
+
+@admin_router.get(
+    "/predict-logs/export",
+    operation_id="admin_export_predict_logs",
+    tags=["admin"],
+)
+def export_predict_logs(
+    request: Request,
+    start: Optional[str] = None,
+    end: Optional[str] = None,
+    dep: None = Depends(auth_mod.require_admin),
+):
+    _, log_dir = _ensure_predict_logging_enabled(request)
+
+    start_dt: Optional[datetime] = None
+    end_dt: Optional[datetime] = None
+    if start:
+        try:
+            start_dt = datetime.fromisoformat(start)
+        except Exception:
+            raise_http_error(400, "invalid_parameter", "start must be ISO-8601 timestamp")
+    if end:
+        try:
+            end_dt = datetime.fromisoformat(end)
+        except Exception:
+            raise_http_error(400, "invalid_parameter", "end must be ISO-8601 timestamp")
+    if start_dt and end_dt and start_dt > end_dt:
+        raise_http_error(400, "invalid_parameter", "start must be before end")
+
+    files = _iter_predict_log_files(log_dir, reverse=False)
+
+    def _iter() -> Iterator[bytes]:
+        for path in files:
+            try:
+                with path.open("r", encoding="utf-8") as fh:
+                    for line in fh:
+                        raw = line.strip()
+                        if not raw:
+                            continue
+                        try:
+                            data = json.loads(raw)
+                        except Exception:
+                            try:
+                                inc_error("predict_log_read")
+                            except Exception:
+                                pass
+                            continue
+                        ts_str = data.get("timestamp")
+                        if not ts_str:
+                            continue
+                        try:
+                            ts_val = datetime.fromisoformat(ts_str)
+                        except Exception:
+                            continue
+                        if start_dt and ts_val < start_dt:
+                            continue
+                        if end_dt and ts_val > end_dt:
+                            continue
+                        yield (json.dumps(data, ensure_ascii=False) + "\n").encode("utf-8")
+            except Exception:
+                try:
+                    inc_error("predict_log_read")
+                except Exception:
+                    pass
+                continue
+
+    headers = {"Content-Disposition": "attachment; filename=predict-logs.ndjson"}
+    return StreamingResponse(_iter(), media_type="application/x-ndjson", headers=headers)
 
 
 def _read_json(path: str) -> Optional[dict]:

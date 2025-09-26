@@ -13,6 +13,8 @@ services:
       WORKERS: ${WORKERS:-2}
       MODEL_STORAGE_PATH: /app/models
       LOG_DIR: /app/logs
+      PREDICT_LOGGING_ENABLED: ${PREDICT_LOGGING_ENABLED:-false}
+      PREDICT_LOG_DIR: ${PREDICT_LOG_DIR:-/app/logs/predict}
     ports:
       - "${SERVICE_PORT:-6942}:${PORT:-6942}"
     volumes:
