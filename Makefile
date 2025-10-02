@@ -22,6 +22,7 @@ help:
 	@echo "  casaos-down          Stop the CasaOS deployment stack"
 	@echo "  casaos-logs          Follow logs from the CasaOS stack"
 	@echo "  casaos-config        Validate the CasaOS compose configuration"
+	@echo "  docs-ru-ref          Generate Russian developer reference via pdoc"
 
 .PHONY: remote-build
 remote-build:
@@ -71,3 +72,8 @@ casaos-config:
 casaos-restart:
 	$(CASAOS_COMPOSE) down
 	$(CASAOS_COMPOSE) up -d --build
+
+.PHONY: docs-ru-ref
+docs-ru-ref:
+	@echo "[docs] Generating Russian developer reference"
+	python scripts/generate_ru_docs.py

@@ -1,0 +1,126 @@
+{
+  "generated_at": "2025-09-30T13:49:58Z",
+  "modules": [
+    {
+      "module": "app.api",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.api.auth",
+      "objects_without_doc": [
+        "app.api.auth.LoginRateLimiter.allow",
+        "app.api.auth.LoginRateLimiter.reset"
+      ]
+    },
+    {
+      "module": "app.api.errors",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.api.main",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.api.middleware_errors",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.api.routes_admin",
+      "objects_without_doc": [
+        "app.api.routes_admin.export_predict_logs",
+        "app.api.routes_admin.list_predict_logs"
+      ]
+    },
+    {
+      "module": "app.api.routes_public",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.api.schemas",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.core",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.core.health",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.core.log_reader",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.core.logging",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.core.metrics",
+      "objects_without_doc": [
+        "app.core.metrics.inc_predict_log_dropped",
+        "app.core.metrics.inc_predict_log_failed",
+        "app.core.metrics.inc_predict_log_written",
+        "app.core.metrics.set_predict_log_queue_depth"
+      ]
+    },
+    {
+      "module": "app.core.settings",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.model",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.model.hf_runtime",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.model.loader",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.model.onnx_runtime",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.model.postprocess",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.model.regex_fallback",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.model.runtime",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.model.runtime_manager",
+      "objects_without_doc": [
+        "app.model.runtime_manager.get_model_status"
+      ]
+    },
+    {
+      "module": "app.model.types",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.services",
+      "objects_without_doc": []
+    },
+    {
+      "module": "app.services.predict_logging",
+      "objects_without_doc": [
+        "app.services.predict_logging.PredictLogService.enqueue",
+        "app.services.predict_logging.PredictLogService.shutdown",
+        "app.services.predict_logging.PredictLogService.start"
+      ]
+    },
+    {
+      "module": "app.services.submissions",
+      "objects_without_doc": []
+    }
+  ]
+}

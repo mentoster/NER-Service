@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>API слой</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 0; background: #f3f6fb; color: #102a43; }
+    header { background: #1864ab; color: #fff; padding: 1.8rem 3rem; }
+    header h1 { margin: 0 0 0.5rem; }
+    header p { margin: 0; opacity: 0.85; }
+    header nav ul { list-style: none; padding: 0; margin: 0.9rem 0 0; display: flex; gap: 1rem; flex-wrap: wrap; }
+    header nav a { color: #e7f5ff; text-decoration: none; font-weight: 600; }
+    header nav a:hover { text-decoration: underline; }
+    main { padding: 2.5rem 3rem; max-width: 1100px; margin: 0 auto; }
+    section { background: #fff; border-radius: 10px; padding: 1.8rem; margin-bottom: 1.8rem; box-shadow: 0 14px 32px rgba(16, 42, 67, 0.08); }
+    h1, h2, h3, h4 { color: #1864ab; }
+    pre { background: #0f172a; color: #f8fbff; padding: 1rem; border-radius: 8px; overflow: auto; font-size: 0.95rem; }
+    code { background: #e6f1ff; padding: 0.15rem 0.35rem; border-radius: 4px; color: #0a3d73; }
+    pre code { background: transparent; color: inherit; padding: 0; display: block; white-space: pre; }
+    ul li { margin-bottom: 0.45rem; }
+    table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+    th, td { border: 1px solid #d0d7de; padding: 0.65rem; text-align: left; }
+    th { background: #edf2ff; }
+    .mermaid { background: #fff; border-radius: 8px; padding: 1rem; box-shadow: 0 8px 20px rgba(16, 42, 67, 0.08); margin-bottom: 1.2rem; }
+    .mermaid svg { max-width: 100%; }
+    footer { text-align: center; padding: 2rem 1rem; font-size: 0.9rem; color: #486581; }
+  </style>
+  <script defer src="app.js"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'default' });
+  </script>
+</head>
+<body data-page="developer-api">
+  <div class="config-error" data-role="config-error" hidden></div>
+  <header>
+    <h1>API слой</h1>
+    <p>Обновлено 2025-09-29. Ответственный: API Guild.</p>
+    <nav>
+      <ul>
+        <li><a href="index.html">Центр документации</a></li>
+        <li><a href="developer-main-ru.html">Главный обзор</a></li>
+        <li><a href="developer-api-ru.html">API слой</a></li>
+        <li><a href="developer-core-ru.html">Core слой</a></li>
+        <li><a href="developer-model-ru.html">Модельный слой</a></li>
+        <li><a href="developer-services-ru.html">Сервисный слой</a></li>
+        <li><a href="reference/index.html">pdoc-справочник</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main>
+    <h1 id="api">API слой</h1>
+<h2 id="_1">Назначение слоя</h2>
+<p>API слой отвечает за создание FastAPI-приложения, регистрацию middleware, проверку входящих данных и делегирование работы рантайму через зависимости. Обработчики не содержат бизнес-логики и остаются тонкими фасадами над сервисами и менеджером рантаймов.</p>
+<div class="mermaid">sequenceDiagram
+    participant Client as Клиент
+    participant API as FastAPI
+    participant Auth as Зависимости
+    participant Runtime as runtime_manager
+    Client->>API: POST /api/predict
+    API->>Auth: Валидировать X-API-Key (админ) или пропустить (публичный)
+    API->>Runtime: get_active_runtime()
+    Runtime-->>API: predict()
+    API-->>Client: JSON со списком span-ов
+</div>
+<p><em>Диаграмма актуальна на 2025-09-29. Ответственный: API Guild.</em></p>
+<h2 id="_2">Ключевые компоненты</h2>
+<ul>
+<li><code>app/api/main.py</code> — фабрика FastAPI с конфигурацией middleware и жизненного цикла.</li>
+<li><code>app/api/routes_public.py</code> — публичные эндпойнты <code>/api/predict</code>, <code>/health</code>.</li>
+<li><code>app/api/routes_admin.py</code> — защищённые эндпойнты управления моделями и логами.</li>
+<li><code>app/api/auth.py</code> — зависимости для API-ключей и сессий.</li>
+<li><code>app/api/schemas.py</code> — Pydantic v2-схемы запросов и ответов.</li>
+<li><code>app/api/middleware_errors.py</code> — сопоставление доменных ошибок HTTP-ответам.</li>
+</ul>
+<h2 id="_3">Рабочие процессы</h2>
+<ol>
+<li>Обновление роутов: добавьте схему в <code>schemas.py</code>, зарегистрируйте маршрут в соответствующем файле и подключите роутер в <code>main.py</code>.</li>
+<li>Проверка аутентификации: используйте зависимости <code>require_admin_api_key</code> и <code>require_admin_session</code> вместо ручной проверки заголовков.</li>
+<li>Расширение middleware: создайте отдельный модуль, подключите через <code>app.add_middleware</code>, убедитесь в тестировании побочных эффектов.</li>
+<li>Интеграция с рантаймом: используйте только <code>runtime_manager.get_active_runtime()</code> и не импортируйте конкретные реализации рантаймов напрямую.</li>
+</ol>
+<h2 id="_4">Связанные тесты</h2>
+<ul>
+<li><code>tests/test_public_api.py</code></li>
+<li><code>tests/test_admin_models.py</code></li>
+<li><code>tests/test_admin_logs.py</code></li>
+<li><code>tests/test_openapi.py</code></li>
+<li><code>tests/test_errors_middleware.py</code></li>
+<li><code>tests/test_cors.py</code></li>
+</ul>
+<h2 id="_5">Важные настройки</h2>
+<ul>
+<li><code>PREDICT_TIMEOUT_MS</code> — максимальное время ожидания ответа рантайма.</li>
+<li><code>ADMIN_API_KEY</code> — ключ для админских эндпойнтов (<code>X-API-Key</code>).</li>
+<li><code>ENABLE_OPENAPI_UI</code> — управление доступностью <code>/docs</code>.</li>
+<li><code>LOG_LEVEL</code> — уровень логирования FastAPI-приложения.</li>
+<li><code>DEFAULT_MODEL_ID</code> — модель для активации при запуске (обрабатывается в lifespan).</li>
+</ul>
+  </main>
+  <footer>
+    <p>Документация сервиса Hackathon NER • 2025-09-29</p>
+  </footer>
+</body>
+</html>

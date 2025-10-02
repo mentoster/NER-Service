@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Модельный слой</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 0; background: #f3f6fb; color: #102a43; }
+    header { background: #1864ab; color: #fff; padding: 1.8rem 3rem; }
+    header h1 { margin: 0 0 0.5rem; }
+    header p { margin: 0; opacity: 0.85; }
+    header nav ul { list-style: none; padding: 0; margin: 0.9rem 0 0; display: flex; gap: 1rem; flex-wrap: wrap; }
+    header nav a { color: #e7f5ff; text-decoration: none; font-weight: 600; }
+    header nav a:hover { text-decoration: underline; }
+    main { padding: 2.5rem 3rem; max-width: 1100px; margin: 0 auto; }
+    section { background: #fff; border-radius: 10px; padding: 1.8rem; margin-bottom: 1.8rem; box-shadow: 0 14px 32px rgba(16, 42, 67, 0.08); }
+    h1, h2, h3, h4 { color: #1864ab; }
+    pre { background: #0f172a; color: #f8fbff; padding: 1rem; border-radius: 8px; overflow: auto; font-size: 0.95rem; }
+    code { background: #e6f1ff; padding: 0.15rem 0.35rem; border-radius: 4px; color: #0a3d73; }
+    pre code { background: transparent; color: inherit; padding: 0; display: block; white-space: pre; }
+    ul li { margin-bottom: 0.45rem; }
+    table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+    th, td { border: 1px solid #d0d7de; padding: 0.65rem; text-align: left; }
+    th { background: #edf2ff; }
+    .mermaid { background: #fff; border-radius: 8px; padding: 1rem; box-shadow: 0 8px 20px rgba(16, 42, 67, 0.08); margin-bottom: 1.2rem; }
+    .mermaid svg { max-width: 100%; }
+    footer { text-align: center; padding: 2rem 1rem; font-size: 0.9rem; color: #486581; }
+  </style>
+  <script defer src="app.js"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'default' });
+  </script>
+</head>
+<body data-page="developer-model">
+  <div class="config-error" data-role="config-error" hidden></div>
+  <header>
+    <h1>Модельный слой</h1>
+    <p>Обновлено 2025-09-29. Ответственный: Model Platform Team.</p>
+    <nav>
+      <ul>
+        <li><a href="index.html">Центр документации</a></li>
+        <li><a href="developer-main-ru.html">Главный обзор</a></li>
+        <li><a href="developer-api-ru.html">API слой</a></li>
+        <li><a href="developer-core-ru.html">Core слой</a></li>
+        <li><a href="developer-model-ru.html">Модельный слой</a></li>
+        <li><a href="developer-services-ru.html">Сервисный слой</a></li>
+        <li><a href="reference/index.html">pdoc-справочник</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main>
+    <h1 id="_1">Модельный слой</h1>
+<h2 id="_2">Назначение слоя</h2>
+<p>Модельный слой управляет жизненным циклом NER-моделей: загрузкой бандлов, активацией рантаймов, постобработкой предсказаний и fallback-логикой. Все взаимодействия с рантаймами проходят через <code>runtime_manager</code>.</p>
+<div class="mermaid">graph TD
+    Loader[loader.py] -->|validate| Storage[(MODEL_STORAGE_PATH)]
+    Loader -->|activate| RuntimeManager[runtime_manager.py]
+    RuntimeManager -->|factory| BaseRuntime
+    BaseRuntime --> HFRuntime
+    BaseRuntime --> OnnxRuntime
+    RuntimeManager --> Postprocess[postprocess.py]
+    Postprocess --> RegexFallback[regex_fallback.py]
+</div>
+<p><em>Диаграмма актуальна на 2025-09-29. Ответственный: Model Platform Team.</em></p>
+<h2 id="_3">Ключевые компоненты</h2>
+<ul>
+<li><code>app/model/runtime_manager.py</code> — оркестрация активации, статус модели, доступ к активному рантайму.</li>
+<li><code>app/model/loader.py</code> — проверка манифеста, распаковка, установка <code>current</code> указателя.</li>
+<li><code>app/model/runtime.py</code> — интерфейс <code>BaseRuntime</code> и тестовые заглушки.</li>
+<li><code>app/model/hf_runtime.py</code> и <code>app/model/onnx_runtime.py</code> — конкретные реализации.</li>
+<li><code>app/model/postprocess.py</code> — конвертация BIO-меток в конечные спаны.</li>
+<li><code>app/model/regex_fallback.py</code> — доп. эвристика для VOLUME/PERCENT.</li>
+<li><code>app/model/types.py</code> — enum <code>Label</code>, структуры <code>TokenLabel</code>.</li>
+</ul>
+<h2 id="_4">Рабочие процессы</h2>
+<ol>
+<li>Загрузка модели: используйте сервис загрузки, который валидирует <code>manifest.json</code>, <code>labels.json</code>, распаковывает zip и обновляет <code>current</code>.</li>
+<li>Активация: вызывайте <code>runtime_manager.activate_model(model_id)</code>; реализация создаёт фоновые задачи и обновляет состояние.</li>
+<li>Предсказание: <code>runtime_manager.get_active_runtime()</code> возвращает текущий рантайм; вызовите <code>predict()</code> с ограничением по таймауту.</li>
+<li>Постобработка: результаты рантайма переводятся в спаны через <code>postprocess.token_labels_to_spans</code>, упорядочены и дополнены regex fallback.</li>
+<li>Тестирование: используйте <code>set_runtime_factory()</code> для внедрения фейковых рантаймов, не создавайте конкретные реализации напрямую.</li>
+</ol>
+<h2 id="_5">Связанные тесты</h2>
+<ul>
+<li><code>tests/test_runtime_manager.py</code></li>
+<li><code>tests/test_runtime_abstractions.py</code></li>
+<li><code>tests/test_hf_runtime.py</code></li>
+<li><code>tests/test_onnx_runtime.py</code></li>
+<li><code>tests/test_loader.py</code></li>
+<li><code>tests/test_postprocess.py</code></li>
+<li><code>tests/test_regex_fallback.py</code></li>
+<li><code>tests/test_performance.py</code></li>
+</ul>
+<h2 id="_6">Важные настройки</h2>
+<ul>
+<li><code>MODEL_STORAGE_PATH</code></li>
+<li><code>DEFAULT_MODEL_ID</code></li>
+<li><code>PREDICT_TIMEOUT_MS</code></li>
+<li><code>ENABLE_REGEX_FALLBACK</code></li>
+<li><code>RUNTIME_BACKEND_PREFERENCE</code></li>
+</ul>
+  </main>
+  <footer>
+    <p>Документация сервиса Hackathon NER • 2025-09-29</p>
+  </footer>
+</body>
+</html>

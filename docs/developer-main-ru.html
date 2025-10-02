@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Главный обзор разработческой документации</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 0; background: #f3f6fb; color: #102a43; }
+    header { background: #1864ab; color: #fff; padding: 1.8rem 3rem; }
+    header h1 { margin: 0 0 0.5rem; }
+    header p { margin: 0; opacity: 0.85; }
+    header nav ul { list-style: none; padding: 0; margin: 0.9rem 0 0; display: flex; gap: 1rem; flex-wrap: wrap; }
+    header nav a { color: #e7f5ff; text-decoration: none; font-weight: 600; }
+    header nav a:hover { text-decoration: underline; }
+    main { padding: 2.5rem 3rem; max-width: 1100px; margin: 0 auto; }
+    section { background: #fff; border-radius: 10px; padding: 1.8rem; margin-bottom: 1.8rem; box-shadow: 0 14px 32px rgba(16, 42, 67, 0.08); }
+    h1, h2, h3, h4 { color: #1864ab; }
+    pre { background: #0f172a; color: #f8fbff; padding: 1rem; border-radius: 8px; overflow: auto; font-size: 0.95rem; }
+    code { background: #e6f1ff; padding: 0.15rem 0.35rem; border-radius: 4px; color: #0a3d73; }
+    pre code { background: transparent; color: inherit; padding: 0; display: block; white-space: pre; }
+    ul li { margin-bottom: 0.45rem; }
+    table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+    th, td { border: 1px solid #d0d7de; padding: 0.65rem; text-align: left; }
+    th { background: #edf2ff; }
+    .mermaid { background: #fff; border-radius: 8px; padding: 1rem; box-shadow: 0 8px 20px rgba(16, 42, 67, 0.08); margin-bottom: 1.2rem; }
+    .mermaid svg { max-width: 100%; }
+    footer { text-align: center; padding: 2rem 1rem; font-size: 0.9rem; color: #486581; }
+  </style>
+  <script defer src="app.js"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'default' });
+  </script>
+</head>
+<body data-page="developer-main">
+  <div class="config-error" data-role="config-error" hidden></div>
+  <header>
+    <h1>Главный обзор разработческой документации</h1>
+    <p>Обновлено 2025-09-29. Ответственный: Команда платформы NER.</p>
+    <nav>
+      <ul>
+        <li><a href="index.html">Центр документации</a></li>
+        <li><a href="developer-main-ru.html">Главный обзор</a></li>
+        <li><a href="developer-api-ru.html">API слой</a></li>
+        <li><a href="developer-core-ru.html">Core слой</a></li>
+        <li><a href="developer-model-ru.html">Модельный слой</a></li>
+        <li><a href="developer-services-ru.html">Сервисный слой</a></li>
+        <li><a href="reference/index.html">pdoc-справочник</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main>
+    <h1 id="ru">Документация для разработчиков (RU)</h1>
+<blockquote>
+<p>Последняя ревизия: 2025-09-29 • Ответственный: Команда платформы NER</p>
+</blockquote>
+<h2 id="_1">Обзор</h2>
+<p>Сервис Hackathon NER реализует многоуровневую архитектуру с горячей заменой моделей и двойными рантаймами (ONNX и HuggingFace). Этот документ консолидирует ключевые сведения для внутренней команды разработки: структуру каталогов, процессы обновления документации и ссылки на специализированные разделы. Основные источники — архитектурные blueprints проекта и README.</p>
+<div class="mermaid">graph TD
+    A[Клиентские приложения] -->|HTTP JSON| B[API слой]
+    B --> C[Core инфраструктура]
+    C --> D[Model runtime]
+    D --> E[Services]
+    D --> F[Модельное хранилище]
+    C --> G[Метрики/Логи]
+    E -->|Batch/Админ| B
+</div>
+<h2 id="_2">Меню</h2>
+<ul>
+<li><a href="developer-api-ru.html">API слой</a></li>
+<li><a href="developer-core-ru.html">Core слой</a></li>
+<li><a href="developer-model-ru.html">Модельный слой</a></li>
+<li><a href="developer-services-ru.html">Сервисный слой</a></li>
+<li><a href="reference/index.html">pdoc-справочник модулей</a></li>
+</ul>
+<h2 id="_3">Регламент поддержки документации</h2>
+<ol>
+<li>Синхронизируйте архитектурные источники (<code>Project_Architecture_Blueprint.md</code>, <code>Project_Folders_Structure_Blueprint.md</code>, README).</li>
+<li>Обновите вручную Markdown-файлы: этот обзор и тематические подсекции. Проверьте наличие разделов «Назначение слоя», «Ключевые компоненты», «Рабочие процессы», «Связанные тесты», «Важные настройки» там, где применимо.</li>
+<li>Выполните генерацию справочника: <code>make docs-ru-ref</code>. Цель создаст <code>docs/reference/</code>, отчёт <code>_missing_docstrings.md</code> и JSON <code>docs/reference/report.json</code>, а также добавит запись в <code>docs/generation.log</code>.</li>
+<li>Проверьте HTML-индекс <code>docs/index.html</code>, обновите раздел «Разработческая документация», убедитесь в наличии комментария <code>&lt;!-- обновлено YYYY-MM-DD Автор --&gt;</code>.</li>
+<li>Запустите тесты документации: <code>pytest tests/docs/test_developer_docs.py -v</code>.</li>
+<li>Зафиксируйте изменения в репозитории и согласуйте ревизию с ответственным лицом.</li>
+</ol>
+<h2 id="_4">Заметка об актуальности</h2>
+<ul>
+<li>Этот документ обновлялся 2025-09-29.</li>
+<li>Следующая ревизия: не позднее следующего релиза модели.</li>
+<li>Если диаграмма утратит актуальность, отметьте это в разделе «Меню» и назначьте ответственного.</li>
+</ul>
+<h2 id="_5">Источники</h2>
+<ul>
+<li><code>Project_Architecture_Blueprint.md</code></li>
+<li><code>Project_Folders_Structure_Blueprint.md</code></li>
+<li><code>README.md</code></li>
+<li>Makefile (<code>docs-ru-ref</code>)</li>
+</ul>
+  </main>
+  <footer>
+    <p>Документация сервиса Hackathon NER • 2025-09-29</p>
+  </footer>
+</body>
+</html>

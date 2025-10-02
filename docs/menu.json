@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "generated_at": "2025-09-29",
+  "items": [
+    { "name": "Главный обзор", "path": "developer-main-ru.html", "type": "manual" },
+    { "name": "API слой", "path": "developer-api-ru.html", "type": "manual" },
+    { "name": "Core слой", "path": "developer-core-ru.html", "type": "manual" },
+    { "name": "Модельный слой", "path": "developer-model-ru.html", "type": "manual" },
+    { "name": "Сервисный слой", "path": "developer-services-ru.html", "type": "manual" },
+    { "name": "pdoc-справочник", "path": "reference/index.html", "type": "pdoc" }
+  ]
+}

@@ -26,6 +26,7 @@ dev = [
     "httpx>=0.24.0",
     "anyio>=4.0.0",
     "black>=24.0.0",
+    "markdown>=3.6",
 ]
 
 [build-system]
